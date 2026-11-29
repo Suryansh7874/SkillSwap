@@ -70,9 +70,17 @@ export const getMySkills = async (req: Request, res: Response) => {
 
 export const deleteMySkill = async (req: Request, res: Response) => {
   try {
+    const userSkillId = req.params.userSkillId;
+
+    if (typeof userSkillId !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid user skill ID",
+      });
+    }
     await deleteMySkillService(
       req.user!.userId,
-      req.params.userSkillId
+      userSkillId
     );
 
     res.status(200).json({

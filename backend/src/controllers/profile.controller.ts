@@ -38,7 +38,16 @@ export const updateProfile = async (req: Request, res: Response) => {
 
 export const getPublicProfile = async (req: Request, res: Response) => {
   try {
-    const profile = await getPublicProfileService(req.params.userId);
+    const userId = req.params.userId;
+
+    if (typeof userId !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid user ID",
+      });
+    }
+
+    const profile = await getPublicProfileService(userId);
 
     res.status(200).json({
       success: true,

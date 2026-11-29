@@ -6,7 +6,8 @@ import prisma from "./config/database";
 import authRoutes from "./routes/auth.routes";
 import skillRoutes from "./routes/skill.routes";
 import profileRoutes from "./routes/profile.routes";
-
+import userRoutes from "./routes/user.routes";
+import connectionRoutes from "./routes/connection.routes";
 
 dotenv.config();
 
@@ -18,8 +19,8 @@ app.use(express.json());
 app.use("/api/auth", authRoutes);
 app.use("/api/skills", skillRoutes);
 app.use("/api/users/profile", profileRoutes);
-
-
+app.use("/api/users", userRoutes);
+app.use("/api/connections", connectionRoutes);
 app.get("/", (req, res) => {
   res.status(200).json({
     success: true,
