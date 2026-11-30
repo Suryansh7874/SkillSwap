@@ -603,8 +603,17 @@ function HomePage() {
     </main>
   );
 }
+
 function ProtectedRoute({ children }) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="auth-loading">
+        <p>Preparing your SkillSwap dashboard...</p>
+      </div>
+    );
+  }
 
   return isAuthenticated
     ? children

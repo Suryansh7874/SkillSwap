@@ -108,8 +108,8 @@ const Register = () => {
     setSubmitting(true);
 
     try {
-      await register(form);
-      navigate("/", { replace: true });
+     await register(form);
+navigate("/dashboard", { replace: true });
     } catch (error) {
       const apiData = error.response?.data;
 
