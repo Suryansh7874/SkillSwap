@@ -8,11 +8,16 @@ import skillRoutes from "./routes/skill.routes";
 import profileRoutes from "./routes/profile.routes";
 import userRoutes from "./routes/user.routes";
 import connectionRoutes from "./routes/connection.routes";
+import http from "http";
+import { Server } from "socket.io";
+import { authenticateSocket } from "./socket/socket.middleware";
+import { registerMessageHandlers } from "./socket/message.handler";
+import messageRoutes from "./routes/message.routes";
 
 dotenv.config();
 
 const app = express();
-
+const httpServer = http.createServer(app);
 // Middleware
 app.use(cors());
 app.use(express.json());
@@ -21,6 +26,8 @@ app.use("/api/skills", skillRoutes);
 app.use("/api/users/profile", profileRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/connections", connectionRoutes);
+app.use("/api/messages", messageRoutes);
+
 app.get("/", (req, res) => {
   res.status(200).json({
     success: true,
@@ -31,10 +38,34 @@ app.get("/", (req, res) => {
 // Server
 const PORT = process.env.PORT || 5000;
 
-app.listen(PORT, () => {
-  console.log(`SkillMesh server running on port ${PORT}`);
+
+const io = new Server(httpServer, {
+  cors: {
+    origin: "http://localhost:5173",
+    methods: ["GET", "POST"],
+    credentials: true,
+  },
 });
 
+io.use(authenticateSocket);
+
+
+io.on("connection", (socket) => {
+  console.log("New socket connected:", socket.id);
+
+  socket.join(`user_${socket.data.userId}`);
+  registerMessageHandlers(io, socket);
+
+  socket.on("disconnect", () => {
+    console.log("Socket disconnected:", socket.id);
+
+  });
+  
+});
+
+httpServer.listen(PORT, () => {
+  console.log(`SkillMesh server running on port ${PORT}`);
+});
 
 app.get("/api/health/db", async (req, res) => {
   try {
