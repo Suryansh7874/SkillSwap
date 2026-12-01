@@ -11,44 +11,154 @@ enum SkillType {
   LEARN
   TEACH
 }
+
 enum Proficiency {
   BEGINNER
   INTERMEDIATE
   ADVANCED
 }
+
 enum ConnectionStatus {
   PENDING
   ACCEPTED
   REJECTED
 }
 
+enum SessionStatus {
+  SCHEDULED
+  CANCELLED
+  COMPLETED
+}
+
+enum SessionMode {
+  ONLINE
+  OFFLINE
+}
+
+enum ParticipantRole {
+  HOST
+  LEARNER
+}
+
+enum AttendanceStatus {
+  PENDING
+  PRESENT
+  ABSENT
+}
+
+enum ParticipantStatus {
+  INVITED
+  ACCEPTED
+  REJECTED
+}
+
+enum ProgressStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum MilestoneStatus {
+  PENDING
+  COMPLETED
+}
+
+enum AssignmentStatus {
+  ACTIVE
+  CLOSED
+}
+
+enum SubmissionStatus {
+  PENDING
+  APPROVED
+  REVISION_REQUESTED
+  REJECTED
+}
+
+enum VerificationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  REVISION_REQUESTED
+}
+
+enum EvidenceType {
+  GITHUB_PROJECT
+  LIVE_DEMO
+  PRACTICAL_ASSESSMENT
+  CERTIFICATE
+  OTHER
+}
+
+enum GroupStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum GroupMemberRole {
+  ADMIN
+  MEMBER
+}
+
+enum GroupMemberStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+enum UserRole {
+  STUDENT
+  ADMIN
+}
+
 model User {
-  userId         String      @id @default(uuid())
-  name           String
-  email          String      @unique
-  passwordHash   String
-  college        String?
-  department     String?
-  bio            String?
-  profilePicture String?
-  createdAt      DateTime    @default(now())
-  accountStatus  String      @default("ACTIVE")
-  tokenVersion   Int         @default(0)
-  userSkills     UserSkill[]
-  sentConnections     Connection[] @relation("SentConnections")
-receivedConnections Connection[] @relation("ReceivedConnections")
-sentMessages     Message[] @relation("SentMessages")
-receivedMessages Message[] @relation("ReceivedMessages")
+  userId                    String               @id @default(uuid())
+  name                      String
+  email                     String               @unique
+  passwordHash              String
+  college                   String?
+  department                String?
+  bio                       String?
+  profilePicture            String?
+  createdAt                 DateTime             @default(now())
+  accountStatus             String               @default("ACTIVE")
+  tokenVersion              Int                  @default(0)
+  userSkills                UserSkill[]
+  sentConnections           Connection[]         @relation("SentConnections")
+  receivedConnections       Connection[]         @relation("ReceivedConnections")
+  sentMessages              Message[]            @relation("SentMessages")
+  receivedMessages          Message[]            @relation("ReceivedMessages")
+  availabilities            Availability[]
+  organizedSessions         LearningSession[]    @relation("SessionOrganizer")
+  sessionParticipations     SessionParticipant[]
+  reviewsGiven              Review[]             @relation("ReviewsGiven")
+  reviewsReceived           Review[]             @relation("ReviewsReceived")
+  learningProgress          LearningProgress[]
+  createdAssignments        Assignment[]         @relation("AssignmentCreator")
+  submissions               Submission[]
+  verificationRequests      SkillVerification[]  @relation("VerificationOwner")
+  verificationsReviewed     SkillVerification[]  @relation("VerificationReviewer")
+  skillEndorsementsGiven    SkillEndorsement[]   @relation("EndorsementGiver")
+  skillEndorsementsReceived SkillEndorsement[]   @relation("EndorsementReceiver")
+  groupMemberships          GroupMember[]
+  createdGroups             LearningGroup[]      @relation("GroupCreator")
+
+  notifications     Notification[] @relation("NotificationRecipient")
+  notificationsSent Notification[] @relation("NotificationActor")
+  role              UserRole       @default(STUDENT)
 }
 
 model Skill {
-  skillId     String   @id @default(uuid())
-  name        String   @unique
-  category    String?
-  description String?
-  createdAt   DateTime @default(now())
-
-  userSkills UserSkill[]
+  skillId          String              @id @default(uuid())
+  name             String              @unique
+  category         String?
+  description      String?
+  createdAt        DateTime            @default(now())
+  learningProgress LearningProgress[]
+  userSkills       UserSkill[]
+  assignments      Assignment[]
+  verifications    SkillVerification[]
+  endorsements     SkillEndorsement[]
 }
 
 model UserSkill {
@@ -71,7 +181,7 @@ model UserSkill {
 }
 
 model Connection {
-  connectionId String           @id @default(uuid())
+  connectionId String @id @default(uuid())
 
   senderId   String
   receiverId String
@@ -90,11 +200,11 @@ model Connection {
 }
 
 model Message {
-  messageId  String   @id @default(uuid())
+  messageId  String    @id @default(uuid())
   senderId   String
   receiverId String
   content    String
-  createdAt  DateTime @default(now())
+  createdAt  DateTime  @default(now())
   readAt     DateTime?
 
   sender   User @relation("SentMessages", fields: [senderId], references: [userId], onDelete: Cascade)
@@ -102,4 +212,269 @@ model Message {
 
   @@index([senderId, receiverId, createdAt])
   @@index([receiverId, readAt])
+}
+
+model Availability {
+  availabilityId String   @id @default(uuid())
+  userId         String
+  dayOfWeek      String
+  startTime      String
+  endTime        String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@index([userId, dayOfWeek])
+}
+
+model LearningSession {
+  sessionId       String        @id @default(uuid())
+  organizerId     String
+  title           String
+  description     String?
+  scheduledAt     DateTime
+  durationMinutes Int
+  mode            SessionMode   @default(ONLINE)
+  meetingLink     String?
+  location        String?
+  status          SessionStatus @default(SCHEDULED)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  organizer    User                 @relation("SessionOrganizer", fields: [organizerId], references: [userId], onDelete: Cascade)
+  participants SessionParticipant[]
+  reviews      Review[]
+
+  @@index([organizerId, scheduledAt])
+  @@index([status, scheduledAt])
+}
+
+model SessionParticipant {
+  participantId    String            @id @default(uuid())
+  sessionId        String
+  userId           String
+  role             ParticipantRole   @default(LEARNER)
+  status           ParticipantStatus @default(INVITED)
+  attendanceStatus AttendanceStatus  @default(PENDING)
+  joinedAt         DateTime          @default(now())
+
+  session LearningSession @relation(fields: [sessionId], references: [sessionId], onDelete: Cascade)
+  user    User            @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@unique([sessionId, userId])
+  @@index([userId])
+}
+
+model Review {
+  reviewId   String   @id @default(uuid())
+  sessionId  String
+  reviewerId String
+  revieweeId String
+  rating     Int
+  feedback   String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  session  LearningSession @relation(fields: [sessionId], references: [sessionId], onDelete: Cascade)
+  reviewer User            @relation("ReviewsGiven", fields: [reviewerId], references: [userId], onDelete: Cascade)
+  reviewee User            @relation("ReviewsReceived", fields: [revieweeId], references: [userId], onDelete: Cascade)
+
+  @@unique([sessionId, reviewerId, revieweeId])
+  @@index([revieweeId, createdAt])
+}
+
+model LearningProgress {
+  progressId         String         @id @default(uuid())
+  userId             String
+  skillId            String
+  learningGoal       String
+  currentLevel       Proficiency    @default(BEGINNER)
+  targetLevel        Proficiency    @default(INTERMEDIATE)
+  progressPercentage Int            @default(0)
+  targetDate         DateTime?
+  status             ProgressStatus @default(NOT_STARTED)
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  user       User                @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  skill      Skill               @relation(fields: [skillId], references: [skillId], onDelete: Cascade)
+  milestones ProgressMilestone[]
+  history    ProgressHistory[]
+
+  @@unique([userId, skillId])
+  @@index([userId, status])
+}
+
+model ProgressMilestone {
+  milestoneId String          @id @default(uuid())
+  progressId  String
+  title       String
+  description String?
+  status      MilestoneStatus @default(PENDING)
+  completedAt DateTime?
+  createdAt   DateTime        @default(now())
+
+  progress LearningProgress @relation(fields: [progressId], references: [progressId], onDelete: Cascade)
+
+  @@index([progressId])
+}
+
+model ProgressHistory {
+  historyId  String   @id @default(uuid())
+  progressId String
+  percentage Int
+  note       String?
+  createdAt  DateTime @default(now())
+
+  progress LearningProgress @relation(fields: [progressId], references: [progressId], onDelete: Cascade)
+
+  @@index([progressId, createdAt])
+}
+
+model Assignment {
+  assignmentId String           @id @default(uuid())
+  creatorId    String
+  skillId      String
+  title        String
+  description  String
+  instructions String?
+  deadline     DateTime?
+  status       AssignmentStatus @default(ACTIVE)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  creator     User         @relation("AssignmentCreator", fields: [creatorId], references: [userId], onDelete: Cascade)
+  skill       Skill        @relation(fields: [skillId], references: [skillId], onDelete: Cascade)
+  submissions Submission[]
+
+  @@index([creatorId])
+  @@index([skillId, status])
+}
+
+model Submission {
+  submissionId  String           @id @default(uuid())
+  assignmentId  String
+  studentId     String
+  repositoryUrl String?
+  projectUrl    String?
+  explanation   String?
+  status        SubmissionStatus @default(PENDING)
+  feedback      String?
+  reviewedAt    DateTime?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  assignment Assignment @relation(fields: [assignmentId], references: [assignmentId], onDelete: Cascade)
+  student    User       @relation(fields: [studentId], references: [userId], onDelete: Cascade)
+
+  @@unique([assignmentId, studentId])
+  @@index([studentId, status])
+}
+
+model SkillVerification {
+  verificationId String             @id @default(uuid())
+  userId         String
+  skillId        String
+  reviewerId     String?
+  evidenceType   EvidenceType
+  evidenceUrl    String?
+  description    String
+  status         VerificationStatus @default(PENDING)
+  reviewerNote   String?
+  reviewedAt     DateTime?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  user     User  @relation("VerificationOwner", fields: [userId], references: [userId], onDelete: Cascade)
+  skill    Skill @relation(fields: [skillId], references: [skillId], onDelete: Cascade)
+  reviewer User? @relation("VerificationReviewer", fields: [reviewerId], references: [userId], onDelete: SetNull)
+
+  @@index([userId, status])
+  @@index([skillId, status])
+}
+
+model SkillEndorsement {
+  endorsementId String   @id @default(uuid())
+  giverId       String
+  receiverId    String
+  skillId       String
+  message       String?
+  createdAt     DateTime @default(now())
+
+  giver    User  @relation("EndorsementGiver", fields: [giverId], references: [userId], onDelete: Cascade)
+  receiver User  @relation("EndorsementReceiver", fields: [receiverId], references: [userId], onDelete: Cascade)
+  skill    Skill @relation(fields: [skillId], references: [skillId], onDelete: Cascade)
+
+  @@unique([giverId, receiverId, skillId])
+  @@index([receiverId, skillId])
+}
+
+model LearningGroup {
+  groupId     String      @id @default(uuid())
+  creatorId   String
+  name        String
+  description String
+  category    String?
+  status      GroupStatus @default(ACTIVE)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  creator User          @relation("GroupCreator", fields: [creatorId], references: [userId], onDelete: Cascade)
+  members GroupMember[]
+
+  @@index([creatorId])
+  @@index([category, status])
+}
+
+model GroupMember {
+  membershipId String            @id @default(uuid())
+  groupId      String
+  userId       String
+  role         GroupMemberRole   @default(MEMBER)
+  status       GroupMemberStatus @default(PENDING)
+  joinedAt     DateTime?
+  createdAt    DateTime          @default(now())
+
+  group LearningGroup @relation(fields: [groupId], references: [groupId], onDelete: Cascade)
+  user  User          @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+  @@index([userId, status])
+}
+
+enum NotificationType {
+  CONNECTION_REQUEST
+  CONNECTION_ACCEPTED
+  SESSION_INVITATION
+  SESSION_ACCEPTED
+  SESSION_REJECTED
+  SESSION_RESCHEDULED
+  SESSION_CANCELLED
+  SESSION_COMPLETED
+  NEW_MESSAGE
+  ASSIGNMENT_CREATED
+  ASSIGNMENT_REVIEWED
+  VERIFICATION_REVIEWED
+  GROUP_JOIN_REQUEST
+  GROUP_JOIN_APPROVED
+}
+
+model Notification {
+  notificationId String           @id @default(uuid())
+  userId         String
+  actorId        String?
+  type           NotificationType
+  title          String
+  message        String
+  resourceType   String?
+  resourceId     String?
+  isRead         Boolean          @default(false)
+  createdAt      DateTime         @default(now())
+
+  user  User  @relation("NotificationRecipient", fields: [userId], references: [userId], onDelete: Cascade)
+  actor User? @relation("NotificationActor", fields: [actorId], references: [userId], onDelete: SetNull)
+
+  @@index([userId, isRead, createdAt])
+  @@index([actorId])
 }

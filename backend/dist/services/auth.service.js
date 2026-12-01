@@ -28,6 +28,7 @@ const registerUserService = async (userData) => {
             passwordHash,
             college,
             department,
+            role: "STUDENT", // Default role
         },
         select: {
             userId: true,
@@ -39,6 +40,7 @@ const registerUserService = async (userData) => {
             profilePicture: true,
             createdAt: true,
             accountStatus: true,
+            role: true,
         },
     });
     // Step 4: Return the newly created user
@@ -73,7 +75,7 @@ const loginUserService = async (email, password) => {
         tokenVersion: user.tokenVersion,
     }, secret, { expiresIn: "1d" });
     // 5. Return safe user data and token
-    const { passwordHash, ...safeUser } = user;
+    const { passwordHash, tokenVersion, ...safeUser } = user;
     return {
         user: safeUser,
         token,

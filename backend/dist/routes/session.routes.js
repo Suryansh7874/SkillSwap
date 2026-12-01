@@ -1,0 +1,17 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const auth_middleware_1 = require("../middleware/auth.middleware");
+const session_controller_1 = require("../controllers/session.controller");
+const router = (0, express_1.Router)();
+router.use(auth_middleware_1.authenticateUser);
+router.post("/", session_controller_1.createSession);
+router.get("/my", session_controller_1.getMySessions);
+router.get("/:sessionId", session_controller_1.getSession);
+router.patch("/:sessionId/accept", session_controller_1.acceptInvitation);
+router.patch("/:sessionId/reject", session_controller_1.rejectInvitation);
+router.patch("/:sessionId/reschedule", session_controller_1.rescheduleSession);
+router.patch("/:sessionId/cancel", session_controller_1.cancelSession);
+router.patch("/:sessionId/complete", session_controller_1.completeSession);
+router.patch("/:sessionId/attendance/:userId", session_controller_1.markAttendance);
+exports.default = router;

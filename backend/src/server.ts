@@ -13,6 +13,14 @@ import { Server } from "socket.io";
 import { authenticateSocket } from "./socket/socket.middleware";
 import { registerMessageHandlers } from "./socket/message.handler";
 import messageRoutes from "./routes/message.routes";
+import sessionRoutes from "./routes/session.routes";
+import reviewRoutes from "./routes/review.routes";
+import progressRoutes from "./routes/progress.routes";
+import assignmentRoutes from "./routes/assignment.routes";
+import verificationRoutes from "./routes/verification.routes";
+import matchingRoutes from "./routes/matching.routes";
+import groupRoutes from "./routes/group.routes";
+import notificationRoutes from "./routes/notification.routes";
 
 dotenv.config();
 
@@ -27,6 +35,15 @@ app.use("/api/users/profile", profileRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/connections", connectionRoutes);
 app.use("/api/messages", messageRoutes);
+app.use("/api/sessions", sessionRoutes);
+app.use("/api/reviews", reviewRoutes);
+app.use("/api/progress", progressRoutes);
+app.use("/api/assignments", assignmentRoutes);
+
+app.use("/api/matching", matchingRoutes);
+app.use("/api/verifications", verificationRoutes);
+app.use("/api/groups", groupRoutes);
+app.use("/api/notifications", notificationRoutes);
 
 app.get("/", (req, res) => {
   res.status(200).json({

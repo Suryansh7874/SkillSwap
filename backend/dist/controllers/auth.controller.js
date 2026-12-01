@@ -78,6 +78,7 @@ const getCurrentUser = async (req, res) => {
                 profilePicture: true,
                 createdAt: true,
                 accountStatus: true,
+                role: true,
             },
         });
         if (!user) {

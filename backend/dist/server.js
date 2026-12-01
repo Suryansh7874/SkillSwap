@@ -17,6 +17,14 @@ const socket_io_1 = require("socket.io");
 const socket_middleware_1 = require("./socket/socket.middleware");
 const message_handler_1 = require("./socket/message.handler");
 const message_routes_1 = __importDefault(require("./routes/message.routes"));
+const session_routes_1 = __importDefault(require("./routes/session.routes"));
+const review_routes_1 = __importDefault(require("./routes/review.routes"));
+const progress_routes_1 = __importDefault(require("./routes/progress.routes"));
+const assignment_routes_1 = __importDefault(require("./routes/assignment.routes"));
+const verification_routes_1 = __importDefault(require("./routes/verification.routes"));
+const matching_routes_1 = __importDefault(require("./routes/matching.routes"));
+const group_routes_1 = __importDefault(require("./routes/group.routes"));
+const notification_routes_1 = __importDefault(require("./routes/notification.routes"));
 dotenv_1.default.config();
 const app = (0, express_1.default)();
 const httpServer = http_1.default.createServer(app);
@@ -29,6 +37,14 @@ app.use("/api/users/profile", profile_routes_1.default);
 app.use("/api/users", user_routes_1.default);
 app.use("/api/connections", connection_routes_1.default);
 app.use("/api/messages", message_routes_1.default);
+app.use("/api/sessions", session_routes_1.default);
+app.use("/api/reviews", review_routes_1.default);
+app.use("/api/progress", progress_routes_1.default);
+app.use("/api/assignments", assignment_routes_1.default);
+app.use("/api/matching", matching_routes_1.default);
+app.use("/api/verifications", verification_routes_1.default);
+app.use("/api/groups", group_routes_1.default);
+app.use("/api/notifications", notification_routes_1.default);
 app.get("/", (req, res) => {
     res.status(200).json({
         success: true,

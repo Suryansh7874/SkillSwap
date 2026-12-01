@@ -6,6 +6,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.registerMessageHandlers = void 0;
 const database_1 = __importDefault(require("../config/database"));
 const message_service_1 = require("../services/message.service");
+const notification_service_1 = require("../services/notification.service");
 const registerMessageHandlers = (io, socket) => {
     socket.on("send_message", async (payload, acknowledge) => {
         try {
@@ -66,11 +67,45 @@ const registerMessageHandlers = (io, socket) => {
                     readAt: true,
                 },
             });
-            // 5. Deliver to both users' rooms
+            // 5. Deliver message to both users
             io.to(`user_${senderId}`)
                 .to(`user_${receiverId}`)
                 .emit("new_message", message);
-            // 6. Acknowledge successful sending
+            // 6. Create notification without interrupting messaging
+            try {
+                const existingUnreadNotification = await database_1.default.notification.findFirst({
+                    where: {
+                        userId: receiverId,
+                        actorId: senderId,
+                        type: "NEW_MESSAGE",
+                        resourceType: "CONVERSATION",
+                        resourceId: senderId,
+                        isRead: false,
+                    },
+                });
+                // Avoid creating multiple unread notifications
+                if (!existingUnreadNotification) {
+                    const notification = await (0, notification_service_1.createNotificationService)({
+                        userId: receiverId,
+                        actorId: senderId,
+                        type: "NEW_MESSAGE",
+                        title: "New message",
+                        message: content.length > 100
+                            ? `${content.substring(0, 100)}...`
+                            : content,
+                        resourceType: "CONVERSATION",
+                        resourceId: senderId,
+                    });
+                    // Push notification instantly to receiver
+                    if (notification) {
+                        io.to(`user_${receiverId}`).emit("new_notification", notification);
+                    }
+                }
+            }
+            catch (notificationError) {
+                console.error("Message notification failed:", notificationError);
+            }
+            // 7. Acknowledge successful sending
             acknowledge?.({
                 success: true,
                 data: message,
@@ -98,7 +133,7 @@ const registerMessageHandlers = (io, socket) => {
             // Mark received messages as read
             const result = await (0, message_service_1.markConversationAsReadService)(currentUserId, otherUserId);
             const readAt = new Date();
-            // Notify the sender in real time
+            // Notify sender in real time
             io.to(`user_${otherUserId}`).emit("message_read", {
                 readerId: currentUserId,
                 readAt,

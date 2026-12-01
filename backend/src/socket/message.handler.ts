@@ -2,6 +2,8 @@
 import { Server, Socket } from "socket.io";
 import prisma from "../config/database";
 import { markConversationAsReadService } from "../services/message.service";
+import { createNotificationService } from "../services/notification.service";
+
 interface SendMessagePayload {
   receiverId: string;
   content: string;
@@ -89,17 +91,60 @@ export const registerMessageHandlers = (
           },
         });
 
-        // 5. Deliver to both users' rooms
+        // 5. Deliver message to both users
         io.to(`user_${senderId}`)
           .to(`user_${receiverId}`)
           .emit("new_message", message);
 
-        // 6. Acknowledge successful sending
+        // 6. Create notification without interrupting messaging
+        try {
+          const existingUnreadNotification =
+            await prisma.notification.findFirst({
+              where: {
+                userId: receiverId,
+                actorId: senderId,
+                type: "NEW_MESSAGE",
+                resourceType: "CONVERSATION",
+                resourceId: senderId,
+                isRead: false,
+              },
+            });
+
+          // Avoid creating multiple unread notifications
+          if (!existingUnreadNotification) {
+            const notification = await createNotificationService({
+              userId: receiverId,
+              actorId: senderId,
+              type: "NEW_MESSAGE",
+              title: "New message",
+              message:
+                content.length > 100
+                  ? `${content.substring(0, 100)}...`
+                  : content,
+              resourceType: "CONVERSATION",
+              resourceId: senderId,
+            });
+
+            // Push notification instantly to receiver
+            if (notification) {
+              io.to(`user_${receiverId}`).emit(
+                "new_notification",
+                notification
+              );
+            }
+          }
+        } catch (notificationError) {
+          console.error(
+            "Message notification failed:",
+            notificationError
+          );
+        }
+
+        // 7. Acknowledge successful sending
         acknowledge?.({
           success: true,
           data: message,
         });
-
       } catch (error) {
         console.error("Send message error:", error);
 
@@ -110,60 +155,62 @@ export const registerMessageHandlers = (
       }
     }
   );
-  socket.on(
-  "mark_as_read",
-  async (
-    payload: { otherUserId: string },
-    acknowledge?: (response: {
-      success: boolean;
-      message?: string;
-      data?: unknown;
-    }) => void
-  ) => {
-    try {
-      const currentUserId = socket.data.userId;
 
-      if (
-        !payload ||
-        typeof payload.otherUserId !== "string"
-      ) {
-        return acknowledge?.({
+  socket.on(
+    "mark_as_read",
+    async (
+      payload: { otherUserId: string },
+      acknowledge?: (response: {
+        success: boolean;
+        message?: string;
+        data?: unknown;
+      }) => void
+    ) => {
+      try {
+        const currentUserId = socket.data.userId;
+
+        if (
+          !payload ||
+          typeof payload.otherUserId !== "string"
+        ) {
+          return acknowledge?.({
+            success: false,
+            message: "Invalid payload",
+          });
+        }
+
+        const otherUserId = payload.otherUserId;
+
+        // Mark received messages as read
+        const result = await markConversationAsReadService(
+          currentUserId,
+          otherUserId
+        );
+
+        const readAt = new Date();
+
+        // Notify sender in real time
+        io.to(`user_${otherUserId}`).emit("message_read", {
+          readerId: currentUserId,
+          readAt,
+          updatedCount: result.updatedCount,
+        });
+
+        acknowledge?.({
+          success: true,
+          data: result,
+        });
+      } catch (error) {
+        console.error("Mark as read error:", error);
+
+        acknowledge?.({
           success: false,
-          message: "Invalid payload",
+          message:
+            error instanceof Error
+              ? error.message
+              : "Unable to mark messages as read",
         });
       }
-
-      const otherUserId = payload.otherUserId;
-
-      // Mark received messages as read
-      const result = await markConversationAsReadService(
-        currentUserId,
-        otherUserId
-      );
-
-      const readAt = new Date();
-
-      // Notify the sender in real time
-      io.to(`user_${otherUserId}`).emit("message_read", {
-        readerId: currentUserId,
-        readAt,
-        updatedCount: result.updatedCount,
-      });
-
-      acknowledge?.({
-        success: true,
-        data: result,
-      });
-    } catch (error) {
-      console.error("Mark as read error:", error);
-
-      acknowledge?.({
-        success: false,
-        message: error instanceof Error
-          ? error.message
-          : "Unable to mark messages as read",
-      });
     }
-  }
-);
+  );
 };

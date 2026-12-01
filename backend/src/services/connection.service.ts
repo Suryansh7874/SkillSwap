@@ -1,17 +1,26 @@
 
 
 import  prisma  from "../config/database";
+import { createNotificationService } from "./notification.service";
+
+const sendConnectionNotification = async (
+  data: Parameters<typeof createNotificationService>[0]
+) => {
+  try {
+    await createNotificationService(data);
+  } catch (error) {
+    console.error("Failed to create connection notification:", error);
+  }
+};
 
 export const sendConnectionRequestService = async (
   senderId: string,
   receiverId: string
 ) => {
-  // 1. Prevent sending request to yourself
   if (senderId === receiverId) {
     throw new Error("You cannot send a request to yourself");
   }
 
-  // 2. Check whether receiver exists
   const receiver = await prisma.user.findUnique({
     where: { userId: receiverId },
     select: {
@@ -24,7 +33,6 @@ export const sendConnectionRequestService = async (
     throw new Error("User not found or inactive");
   }
 
-  // 3. Check existing request in the same direction
   const existingRequest = await prisma.connection.findUnique({
     where: {
       senderId_receiverId: {
@@ -43,8 +51,7 @@ export const sendConnectionRequestService = async (
       throw new Error("You are already connected");
     }
 
-    // Allow resending a previously rejected request
-    return await prisma.connection.update({
+    const updatedRequest = await prisma.connection.update({
       where: {
         connectionId: existingRequest.connectionId,
       },
@@ -52,9 +59,20 @@ export const sendConnectionRequestService = async (
         status: "PENDING",
       },
     });
+
+    await sendConnectionNotification({
+      userId: receiverId,
+      actorId: senderId,
+      type: "CONNECTION_REQUEST",
+      title: "New connection request",
+      message: "Someone has sent you a connection request.",
+      resourceType: "CONNECTION",
+      resourceId: updatedRequest.connectionId,
+    });
+
+    return updatedRequest;
   }
 
-  // 4. Check reverse-direction request
   const reverseRequest = await prisma.connection.findUnique({
     where: {
       senderId_receiverId: {
@@ -74,13 +92,24 @@ export const sendConnectionRequestService = async (
     );
   }
 
-  // 5. Create a new request
-  return await prisma.connection.create({
+  const newRequest = await prisma.connection.create({
     data: {
       senderId,
       receiverId,
     },
   });
+
+  await sendConnectionNotification({
+    userId: receiverId,
+    actorId: senderId,
+    type: "CONNECTION_REQUEST",
+    title: "New connection request",
+    message: "Someone has sent you a connection request.",
+    resourceType: "CONNECTION",
+    resourceId: newRequest.connectionId,
+  });
+
+  return newRequest;
 };
 
 // Get requests received by the logged-in user
@@ -137,21 +166,19 @@ export const getOutgoingRequestsService = async (userId: string) => {
 };
 
 // Accept a connection request
+
 export const acceptConnectionRequestService = async (
   userId: string,
   connectionId: string
 ) => {
   const request = await prisma.connection.findUnique({
-    where: {
-      connectionId,
-    },
+    where: { connectionId },
   });
 
   if (!request) {
     throw new Error("Connection request not found");
   }
 
-  // Only receiver can accept
   if (request.receiverId !== userId) {
     throw new Error("You are not authorized to accept this request");
   }
@@ -160,15 +187,24 @@ export const acceptConnectionRequestService = async (
     throw new Error("This request has already been processed");
   }
 
-  return await prisma.connection.update({
-    where: {
-      connectionId,
-    },
-    data: {
-      status: "ACCEPTED",
-    },
+  const acceptedRequest = await prisma.connection.update({
+    where: { connectionId },
+    data: { status: "ACCEPTED" },
   });
+
+  await sendConnectionNotification({
+    userId: request.senderId,
+    actorId: userId,
+    type: "CONNECTION_ACCEPTED",
+    title: "Connection request accepted",
+    message: "Your connection request has been accepted.",
+    resourceType: "CONNECTION",
+    resourceId: connectionId,
+  });
+
+  return acceptedRequest;
 };
+
 
 
 // Reject a connection request

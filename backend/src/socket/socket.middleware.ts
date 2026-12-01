@@ -1,3 +1,4 @@
+
 import { Socket } from "socket.io";
 import jwt from "jsonwebtoken";
 import prisma from "../config/database";
@@ -12,19 +13,44 @@ export const authenticateSocket = async (
   next: (err?: Error) => void
 ) => {
   try {
-    const token = socket.handshake.auth.token;
+    // 1. Validate JWT secret
+    const secret = process.env.JWT_SECRET;
 
-    if (!token) {
+    if (!secret) {
+      console.error("JWT_SECRET is not configured");
+      return next(new Error("Server authentication configuration error"));
+    }
+
+    // 2. Get token from socket handshake
+    const token: unknown = socket.handshake.auth?.token;
+
+    if (typeof token !== "string" || !token.trim()) {
       return next(new Error("Authentication token missing"));
     }
 
-    const decoded = jwt.verify(
-      token,
-      process.env.JWT_SECRET as string
-    ) as JwtPayload;
+    // 3. Verify JWT signature and expiration
+    const decoded = jwt.verify(token, secret);
 
+    // 4. Validate decoded payload structure
+    if (
+      typeof decoded !== "object" ||
+      decoded === null ||
+      typeof decoded.userId !== "string" ||
+      !decoded.userId ||
+      typeof decoded.tokenVersion !== "number" ||
+      !Number.isInteger(decoded.tokenVersion)
+    ) {
+      return next(new Error("Invalid authentication token payload"));
+    }
+
+    const payload: JwtPayload = {
+      userId: decoded.userId,
+      tokenVersion: decoded.tokenVersion,
+    };
+
+    // 5. Verify user against database
     const user = await prisma.user.findUnique({
-      where: { userId: decoded.userId },
+      where: { userId: payload.userId },
       select: {
         userId: true,
         accountStatus: true,
@@ -35,12 +61,18 @@ export const authenticateSocket = async (
     if (!user || user.accountStatus !== "ACTIVE") {
       return next(new Error("Unauthorized user"));
     }
-    if (user.tokenVersion !== decoded.tokenVersion) {
-  return next(new Error("Session expired. Please login again."));
-}
 
+    // 6. Check whether token has been invalidated
+    if (user.tokenVersion !== payload.tokenVersion) {
+      return next(
+        new Error("Session expired. Please login again.")
+      );
+    }
+
+    // 7. Set trusted identity from database
     socket.data.userId = user.userId;
 
+    // 8. Allow connection
     next();
   } catch (error) {
     next(new Error("Invalid or expired token"));

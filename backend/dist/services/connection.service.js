@@ -5,12 +5,19 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.removeConnectionService = exports.getConnectedUsersService = exports.rejectConnectionRequestService = exports.acceptConnectionRequestService = exports.getOutgoingRequestsService = exports.getIncomingRequestsService = exports.sendConnectionRequestService = void 0;
 const database_1 = __importDefault(require("../config/database"));
+const notification_service_1 = require("./notification.service");
+const sendConnectionNotification = async (data) => {
+    try {
+        await (0, notification_service_1.createNotificationService)(data);
+    }
+    catch (error) {
+        console.error("Failed to create connection notification:", error);
+    }
+};
 const sendConnectionRequestService = async (senderId, receiverId) => {
-    // 1. Prevent sending request to yourself
     if (senderId === receiverId) {
         throw new Error("You cannot send a request to yourself");
     }
-    // 2. Check whether receiver exists
     const receiver = await database_1.default.user.findUnique({
         where: { userId: receiverId },
         select: {
@@ -21,7 +28,6 @@ const sendConnectionRequestService = async (senderId, receiverId) => {
     if (!receiver || receiver.accountStatus !== "ACTIVE") {
         throw new Error("User not found or inactive");
     }
-    // 3. Check existing request in the same direction
     const existingRequest = await database_1.default.connection.findUnique({
         where: {
             senderId_receiverId: {
@@ -37,8 +43,7 @@ const sendConnectionRequestService = async (senderId, receiverId) => {
         if (existingRequest.status === "ACCEPTED") {
             throw new Error("You are already connected");
         }
-        // Allow resending a previously rejected request
-        return await database_1.default.connection.update({
+        const updatedRequest = await database_1.default.connection.update({
             where: {
                 connectionId: existingRequest.connectionId,
             },
@@ -46,8 +51,17 @@ const sendConnectionRequestService = async (senderId, receiverId) => {
                 status: "PENDING",
             },
         });
+        await sendConnectionNotification({
+            userId: receiverId,
+            actorId: senderId,
+            type: "CONNECTION_REQUEST",
+            title: "New connection request",
+            message: "Someone has sent you a connection request.",
+            resourceType: "CONNECTION",
+            resourceId: updatedRequest.connectionId,
+        });
+        return updatedRequest;
     }
-    // 4. Check reverse-direction request
     const reverseRequest = await database_1.default.connection.findUnique({
         where: {
             senderId_receiverId: {
@@ -62,13 +76,22 @@ const sendConnectionRequestService = async (senderId, receiverId) => {
     if (reverseRequest?.status === "PENDING") {
         throw new Error("This user has already sent you a request. Accept their request instead.");
     }
-    // 5. Create a new request
-    return await database_1.default.connection.create({
+    const newRequest = await database_1.default.connection.create({
         data: {
             senderId,
             receiverId,
         },
     });
+    await sendConnectionNotification({
+        userId: receiverId,
+        actorId: senderId,
+        type: "CONNECTION_REQUEST",
+        title: "New connection request",
+        message: "Someone has sent you a connection request.",
+        resourceType: "CONNECTION",
+        resourceId: newRequest.connectionId,
+    });
+    return newRequest;
 };
 exports.sendConnectionRequestService = sendConnectionRequestService;
 // Get requests received by the logged-in user
@@ -126,28 +149,31 @@ exports.getOutgoingRequestsService = getOutgoingRequestsService;
 // Accept a connection request
 const acceptConnectionRequestService = async (userId, connectionId) => {
     const request = await database_1.default.connection.findUnique({
-        where: {
-            connectionId,
-        },
+        where: { connectionId },
     });
     if (!request) {
         throw new Error("Connection request not found");
     }
-    // Only receiver can accept
     if (request.receiverId !== userId) {
         throw new Error("You are not authorized to accept this request");
     }
     if (request.status !== "PENDING") {
         throw new Error("This request has already been processed");
     }
-    return await database_1.default.connection.update({
-        where: {
-            connectionId,
-        },
-        data: {
-            status: "ACCEPTED",
-        },
+    const acceptedRequest = await database_1.default.connection.update({
+        where: { connectionId },
+        data: { status: "ACCEPTED" },
     });
+    await sendConnectionNotification({
+        userId: request.senderId,
+        actorId: userId,
+        type: "CONNECTION_ACCEPTED",
+        title: "Connection request accepted",
+        message: "Your connection request has been accepted.",
+        resourceType: "CONNECTION",
+        resourceId: connectionId,
+    });
+    return acceptedRequest;
 };
 exports.acceptConnectionRequestService = acceptConnectionRequestService;
 // Reject a connection request

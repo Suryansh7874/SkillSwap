@@ -93,6 +93,7 @@ export const getCurrentUser = async (
         profilePicture: true,
         createdAt: true,
         accountStatus: true,
+        role: true,
       },
     });
 

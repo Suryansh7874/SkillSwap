@@ -38,6 +38,7 @@ export const registerUserService = async (
       passwordHash,
       college,
       department,
+      role: "STUDENT", // Default role
     },
     select: {
       userId: true,
@@ -49,6 +50,7 @@ export const registerUserService = async (
       profilePicture: true,
       createdAt: true,
       accountStatus: true,
+      role: true,
     },
   });
 
@@ -101,7 +103,7 @@ export const loginUserService = async (email: string, password: string) => {
   );
 
   // 5. Return safe user data and token
-  const { passwordHash, ...safeUser } = user;
+  const { passwordHash, tokenVersion, ...safeUser } = user;
 
   return {
     user: safeUser,
