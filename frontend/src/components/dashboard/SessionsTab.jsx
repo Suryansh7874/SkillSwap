@@ -1,36 +1,210 @@
-
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
-  CalendarDays,
-  Clock3,
-  Plus,
-  BookOpen,
-  CheckCircle2,
-  X,
-  Users,
+  AlertCircle,
   ArrowRight,
-  GraduationCap,
+  BookOpen,
   CalendarCheck,
+  CalendarClock,
+  CalendarDays,
+  CheckCircle2,
+  Clock3,
+  ExternalLink,
+  Loader2,
+  MapPin,
+  Plus,
+  Trash2,
+  UserCheck,
+  Users,
+  Video,
+  X,
 } from "lucide-react";
+import {
+  acceptSessionInvitation,
+  cancelSession,
+  completeSession,
+  createAvailabilitySlot,
+  createSession,
+  deleteAvailabilitySlot,
+  getMyAvailability,
+  getMySessions,
+  getUserAvailability,
+  markSessionAttendance,
+  rejectSessionInvitation,
+  rescheduleSession,
+} from "../../services/sessionService";
 import "./SessionsTab.css";
 
+const DAYS_OF_WEEK = [
+  "SUNDAY",
+  "MONDAY",
+  "TUESDAY",
+  "WEDNESDAY",
+  "THURSDAY",
+  "FRIDAY",
+  "SATURDAY",
+];
+
+const DAY_LABELS = {
+  SUNDAY: "Sunday",
+  MONDAY: "Monday",
+  TUESDAY: "Tuesday",
+  WEDNESDAY: "Wednesday",
+  THURSDAY: "Thursday",
+  FRIDAY: "Friday",
+  SATURDAY: "Saturday",
+};
+
+const pad2 = (num) => String(num).padStart(2, "0");
+
+const getApiErrorMessage = (error, fallback = "Something went wrong.") => {
+  const data = error?.response?.data;
+  if (data?.message) return data.message;
+
+  const formErr = data?.errors?.formErrors?.[0];
+  if (formErr) return formErr;
+
+  const fieldErrors = data?.errors?.fieldErrors;
+  if (fieldErrors && typeof fieldErrors === "object") {
+    const firstFieldMsg = Object.values(fieldErrors).flat().find(Boolean);
+    if (firstFieldMsg) return firstFieldMsg;
+  }
+
+  return fallback;
+};
+
+// Convert a local weekly day + HH:MM slot into UTC slot(s) matching backend checkAvailability
+const localSlotToUtcSlots = (dayOfWeek, startTime, endTime) => {
+  const dayIndex = DAYS_OF_WEEK.indexOf(dayOfWeek);
+  const [sH, sM] = startTime.split(":").map(Number);
+  const [eH, eM] = endTime.split(":").map(Number);
+
+  // 2026-01-04 is a Sunday
+  const startLocal = new Date(2026, 0, 4 + dayIndex, sH, sM, 0, 0);
+  const endLocal = new Date(2026, 0, 4 + dayIndex, eH, eM, 0, 0);
+
+  const fmtUtc = (d) => `${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`;
+  const startUtcDay = DAYS_OF_WEEK[startLocal.getUTCDay()];
+  const endUtcDay = DAYS_OF_WEEK[endLocal.getUTCDay()];
+  const startUtcTime = fmtUtc(startLocal);
+  const endUtcTime = fmtUtc(endLocal);
+
+  if (startLocal.toISOString().slice(0, 10) === endLocal.toISOString().slice(0, 10)) {
+    return [{ dayOfWeek: startUtcDay, startTime: startUtcTime, endTime: endUtcTime }];
+  }
+
+  const splitSlots = [];
+  if (startUtcTime < "23:59") {
+    splitSlots.push({
+      dayOfWeek: startUtcDay,
+      startTime: startUtcTime,
+      endTime: "23:59",
+    });
+  }
+  if (endUtcTime > "00:00") {
+    splitSlots.push({
+      dayOfWeek: endUtcDay,
+      startTime: "00:00",
+      endTime: endUtcTime,
+    });
+  }
+  return splitSlots;
+};
+
+// Format a stored UTC availability slot into local day and time for display
+const formatUtcSlotLocal = (slot) => {
+  const dayIndex = DAYS_OF_WEEK.indexOf(slot.dayOfWeek);
+  if (dayIndex === -1) {
+    return `${slot.dayOfWeek} · ${slot.startTime} – ${slot.endTime}`;
+  }
+
+  const [sH, sM] = slot.startTime.split(":").map(Number);
+  const [eH, eM] = slot.endTime.split(":").map(Number);
+
+  const startDate = new Date(Date.UTC(2026, 0, 4 + dayIndex, sH, sM, 0, 0));
+  const endDate = new Date(Date.UTC(2026, 0, 4 + dayIndex, eH, eM, 0, 0));
+
+  const formatLocalTime = (d) =>
+    d.toLocaleTimeString("en-IN", {
+      hour: "numeric",
+      minute: "2-digit",
+    });
+
+  const startDay = DAY_LABELS[DAYS_OF_WEEK[startDate.getDay()]];
+  const endDay = DAY_LABELS[DAYS_OF_WEEK[endDate.getDay()]];
+
+  if (startDate.getDay() === endDate.getDay()) {
+    return `${startDay} · ${formatLocalTime(startDate)} – ${formatLocalTime(endDate)}`;
+  }
+
+  return `${startDay} ${formatLocalTime(startDate)} – ${endDay} ${formatLocalTime(endDate)}`;
+};
+
+const toLocalDateInput = (date) => {
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+};
+
+const toLocalTimeInput = (date) => {
+  return `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+};
+
+const getInitials = (name = "") =>
+  name
+    .split(" ")
+    .filter(Boolean)
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase() || "S";
+
 export default function SessionsTab({
+  currentUser = null,
   connections = [],
   loading = false,
 }) {
   const [sessions, setSessions] = useState([]);
+  const [sessionsLoading, setSessionsLoading] = useState(true);
+  const [pageError, setPageError] = useState("");
+
+  const [myAvailability, setMyAvailability] = useState([]);
+  const [availabilityLoading, setAvailabilityLoading] = useState(true);
+  const [showAvailabilityModal, setShowAvailabilityModal] = useState(false);
+  const [availabilityForm, setAvailabilityForm] = useState({
+    dayOfWeek: "MONDAY",
+    startTime: "18:00",
+    endTime: "20:00",
+  });
+  const [availabilityError, setAvailabilityError] = useState("");
+  const [availabilitySubmitting, setAvailabilitySubmitting] = useState(false);
+
   const [activeFilter, setActiveFilter] = useState("All");
   const [showForm, setShowForm] = useState(false);
-  const [selectedSession, setSelectedSession] = useState(null);
+  const [selectedSessionId, setSelectedSessionId] = useState(null);
 
   const [form, setForm] = useState({
     title: "",
-    skill: "",
-    partner: "",
+    description: "",
+    receiverId: "",
     date: "",
     time: "",
-    duration: "60",
-    type: "Learning",
+    durationMinutes: "60",
+    mode: "ONLINE",
+    meetingLink: "",
+    location: "",
+  });
+  const [formError, setFormError] = useState("");
+  const [creating, setCreating] = useState(false);
+
+  const [partnerAvailability, setPartnerAvailability] = useState([]);
+  const [partnerAvailabilityLoading, setPartnerAvailabilityLoading] =
+    useState(false);
+
+  const [detailError, setDetailError] = useState("");
+  const [actionLoading, setActionLoading] = useState(false);
+  const [rescheduleMode, setRescheduleMode] = useState(false);
+  const [rescheduleForm, setRescheduleForm] = useState({
+    date: "",
+    time: "",
+    durationMinutes: "60",
   });
 
   const filters = [
@@ -41,93 +215,344 @@ export default function SessionsTab({
     "Cancelled",
   ];
 
-  const today = new Date().toLocaleDateString("en-CA");
+  const loadSessions = useCallback(async () => {
+    try {
+      const res = await getMySessions();
+      setPageError("");
+      setSessions(Array.isArray(res.data) ? res.data : []);
+    } catch (err) {
+      setPageError(getApiErrorMessage(err, "Failed to load sessions."));
+    } finally {
+      setSessionsLoading(false);
+    }
+  }, []);
 
-  const filteredSessions = sessions.filter((session) => {
+  const loadMyAvailability = useCallback(async () => {
+    try {
+      const res = await getMyAvailability();
+      setMyAvailability(Array.isArray(res.data) ? res.data : []);
+    } catch (err) {
+      console.error("Failed to load availability:", err);
+    } finally {
+      setAvailabilityLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    Promise.all([getMySessions(), getMyAvailability()])
+      .then(([sessionsRes, availRes]) => {
+        if (!active) return;
+        setPageError("");
+        setSessions(Array.isArray(sessionsRes.data) ? sessionsRes.data : []);
+        setMyAvailability(Array.isArray(availRes.data) ? availRes.data : []);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setPageError(getApiErrorMessage(err, "Failed to load sessions."));
+      })
+      .finally(() => {
+        if (!active) return;
+        setSessionsLoading(false);
+        setAvailabilityLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Fetch selected partner's availability when choosing partner in modal
+  useEffect(() => {
+    if (!showForm || !form.receiverId) {
+      return;
+    }
+
+    let cancelled = false;
+    getUserAvailability(form.receiverId)
+      .then((res) => {
+        if (!cancelled) {
+          setPartnerAvailability(Array.isArray(res.data) ? res.data : []);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setPartnerAvailability([]);
+      })
+      .finally(() => {
+        if (!cancelled) setPartnerAvailabilityLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [showForm, form.receiverId]);
+
+  const enrichSession = (session) => {
+    const isOrganizer = session.organizerId === currentUser?.userId;
+    const myParticipant = session.participants?.find(
+      (p) => p.userId === currentUser?.userId
+    );
+    const partnerParticipant = session.participants?.find(
+      (p) => p.userId !== currentUser?.userId
+    );
+
+    const partnerUser =
+      partnerParticipant?.user || session.organizer || { name: "Partner" };
+    const startDate = new Date(session.scheduledAt);
+    const endDate = new Date(
+      startDate.getTime() + session.durationMinutes * 60_000
+    );
+
+    let displayStatus = "Accepted";
+    if (session.status === "CANCELLED") {
+      displayStatus = "Cancelled";
+    } else if (session.status === "COMPLETED") {
+      displayStatus = "Completed";
+    } else if (
+      myParticipant?.status === "REJECTED" ||
+      partnerParticipant?.status === "REJECTED"
+    ) {
+      displayStatus = "Rejected";
+    } else if (
+      myParticipant?.status === "INVITED" ||
+      partnerParticipant?.status === "INVITED"
+    ) {
+      displayStatus = "Pending";
+    }
+
+    return {
+      ...session,
+      isOrganizer,
+      myParticipant,
+      partnerParticipant,
+      partnerName: partnerUser.name || "Learning Partner",
+      initials: getInitials(partnerUser.name || "S"),
+      startDate,
+      endDate,
+      isPastEnd: endDate <= new Date(),
+      displayStatus,
+    };
+  };
+
+  const enrichedSessions = sessions.map(enrichSession);
+  const selectedSession =
+    enrichedSessions.find((s) => s.sessionId === selectedSessionId) || null;
+
+  const now = new Date();
+  const today = toLocalDateInput(now);
+
+  const filteredSessions = enrichedSessions.filter((session) => {
     if (activeFilter === "All") return true;
 
     if (activeFilter === "Upcoming") {
       return (
-        ["Accepted", "Pending"].includes(session.status) &&
-        session.date >= today
+        session.status === "SCHEDULED" &&
+        ["Accepted", "Pending"].includes(session.displayStatus) &&
+        session.endDate >= now
       );
     }
 
-    return session.status === activeFilter;
+    if (activeFilter === "Pending") {
+      return session.displayStatus === "Pending";
+    }
+
+    return session.displayStatus === activeFilter;
   });
 
-  const updateStatus = (id, status) => {
-    setSessions((previous) =>
-      previous.map((session) =>
-        session.id === id ? { ...session, status } : session
-      )
-    );
+  const upcomingCount = enrichedSessions.filter(
+    (session) =>
+      session.status === "SCHEDULED" &&
+      ["Accepted", "Pending"].includes(session.displayStatus) &&
+      session.endDate >= now
+  ).length;
 
-    setSelectedSession(null);
+  const completedCount = enrichedSessions.filter(
+    (session) => session.status === "COMPLETED"
+  ).length;
+
+  const openCreateModal = () => {
+    setFormError("");
+    setShowForm(true);
   };
 
-  const createSession = (e) => {
+  const handleCreateSession = async (e) => {
     e.preventDefault();
+    setFormError("");
 
-    const newSession = {
-      ...form,
-      id: Date.now(),
-      initials: form.partner
-        .split(" ")
-        .map((part) => part[0])
-        .join("")
-        .slice(0, 2)
-        .toUpperCase(),
-      status: "Pending",
+    if (form.title.trim().length < 3) {
+      setFormError("Session title must be at least 3 characters.");
+      return;
+    }
+
+    if (!form.receiverId) {
+      setFormError("Please choose a learning partner.");
+      return;
+    }
+
+    if (!form.date || !form.time) {
+      setFormError("Please select a valid date and time.");
+      return;
+    }
+
+    const scheduledLocal = new Date(`${form.date}T${form.time}:00`);
+    if (Number.isNaN(scheduledLocal.getTime()) || scheduledLocal <= new Date()) {
+      setFormError("Session must be scheduled in the future.");
+      return;
+    }
+
+    if (form.mode === "ONLINE" && !form.meetingLink.trim()) {
+      setFormError("Meeting link is required for online sessions.");
+      return;
+    }
+
+    if (form.mode === "OFFLINE" && !form.location.trim()) {
+      setFormError("Location is required for offline sessions.");
+      return;
+    }
+
+    const payload = {
+      receiverId: form.receiverId,
+      title: form.title.trim(),
+      ...(form.description.trim()
+        ? { description: form.description.trim() }
+        : {}),
+      scheduledAt: scheduledLocal.toISOString(),
+      durationMinutes: Number(form.durationMinutes),
+      mode: form.mode,
+      ...(form.mode === "ONLINE"
+        ? { meetingLink: form.meetingLink.trim() }
+        : { location: form.location.trim() }),
     };
 
-    setSessions((previous) => [newSession, ...previous]);
-
-    setForm({
-      title: "",
-      skill: "",
-      partner: "",
-      date: "",
-      time: "",
-      duration: "60",
-      type: "Learning",
-    });
-
-    setShowForm(false);
-    setActiveFilter("All");
+    setCreating(true);
+    try {
+      await createSession(payload);
+      await loadSessions();
+      setForm({
+        title: "",
+        description: "",
+        receiverId: "",
+        date: "",
+        time: "",
+        durationMinutes: "60",
+        mode: "ONLINE",
+        meetingLink: "",
+        location: "",
+      });
+      setShowForm(false);
+      setActiveFilter("All");
+    } catch (err) {
+      setFormError(getApiErrorMessage(err, "Failed to schedule session."));
+    } finally {
+      setCreating(false);
+    }
   };
 
- const formatDate = (date) => {
-  if (!date) return "";
+  const handleAddAvailability = async (e) => {
+    e.preventDefault();
+    setAvailabilityError("");
 
-  const [year, month, day] = date.split("-");
+    if (availabilityForm.startTime >= availabilityForm.endTime) {
+      setAvailabilityError("End time must be after start time.");
+      return;
+    }
 
-  return `${day}/${month}/${year}`;
-};
+    const utcSlots = localSlotToUtcSlots(
+      availabilityForm.dayOfWeek,
+      availabilityForm.startTime,
+      availabilityForm.endTime
+    );
 
-  const formatTime = (time) => {
-    if (!time) return "";
+    setAvailabilitySubmitting(true);
+    try {
+      for (const slot of utcSlots) {
+        await createAvailabilitySlot(slot);
+      }
+      await loadMyAvailability();
+    } catch (err) {
+      setAvailabilityError(
+        getApiErrorMessage(err, "Failed to add availability slot.")
+      );
+    } finally {
+      setAvailabilitySubmitting(false);
+    }
+  };
 
-    const [hours, minutes] = time.split(":");
-    const date = new Date();
+  const handleDeleteAvailability = async (availabilityId) => {
+    setAvailabilityError("");
+    try {
+      await deleteAvailabilitySlot(availabilityId);
+      setMyAvailability((prev) =>
+        prev.filter((item) => item.availabilityId !== availabilityId)
+      );
+    } catch (err) {
+      setAvailabilityError(
+        getApiErrorMessage(err, "Failed to remove availability slot.")
+      );
+    }
+  };
 
-    date.setHours(Number(hours), Number(minutes));
+  const openSessionDetails = (session) => {
+    setDetailError("");
+    setRescheduleMode(false);
+    setRescheduleForm({
+      date: toLocalDateInput(session.startDate),
+      time: toLocalTimeInput(session.startDate),
+      durationMinutes: String(session.durationMinutes),
+    });
+    setSelectedSessionId(session.sessionId);
+  };
 
-    return date.toLocaleTimeString("en-IN", {
+  const runDetailAction = async (actionFn, closeAfter = false) => {
+    setDetailError("");
+    setActionLoading(true);
+    try {
+      await actionFn();
+      await loadSessions();
+      if (closeAfter) {
+        setSelectedSessionId(null);
+      }
+    } catch (err) {
+      setDetailError(getApiErrorMessage(err, "Unable to update session."));
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleRescheduleSubmit = async (e) => {
+    e.preventDefault();
+    if (!selectedSession) return;
+
+    const scheduledLocal = new Date(
+      `${rescheduleForm.date}T${rescheduleForm.time}:00`
+    );
+    if (Number.isNaN(scheduledLocal.getTime()) || scheduledLocal <= new Date()) {
+      setDetailError("New session time must be in the future.");
+      return;
+    }
+
+    await runDetailAction(async () => {
+      await rescheduleSession(selectedSession.sessionId, {
+        scheduledAt: scheduledLocal.toISOString(),
+        durationMinutes: Number(rescheduleForm.durationMinutes),
+      });
+      setRescheduleMode(false);
+    });
+  };
+
+  const formatDate = (date) =>
+    date.toLocaleDateString("en-IN", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    });
+
+  const formatTime = (date) =>
+    date.toLocaleTimeString("en-IN", {
       hour: "numeric",
       minute: "2-digit",
     });
-  };
-
-  const upcomingCount = sessions.filter(
-    (session) =>
-      ["Accepted", "Pending"].includes(session.status) &&
-      session.date >= today
-  ).length;
-
-  const completedCount = sessions.filter(
-    (session) => session.status === "Completed"
-  ).length;
 
   return (
     <div className="sessions-page">
@@ -139,25 +564,66 @@ export default function SessionsTab({
           </span>
           <h1>Learning Sessions</h1>
           <p>
-            Plan your learning journey and manage your sessions.
+            Set your weekly availability, schedule sessions with peers, and
+            track invitations.
           </p>
         </div>
 
-        <button
-          type="button"
-          className="sessions-create-btn"
-          onClick={() => setShowForm(true)}
-          disabled={loading || connections.length === 0}
-          title={
-            connections.length === 0
-              ? "Connect with students before scheduling"
-              : "Schedule a learning session"
-          }
-        >
-          <Plus size={18} />
-          Schedule Session
-        </button>
+        <div className="sessions-heading-actions">
+          <button
+            type="button"
+            className="sessions-availability-btn"
+            onClick={() => {
+              setAvailabilityError("");
+              setShowAvailabilityModal(true);
+            }}
+          >
+            <CalendarClock size={17} />
+            Availability ({myAvailability.length})
+          </button>
+
+          <button
+            type="button"
+            className="sessions-create-btn"
+            onClick={openCreateModal}
+            disabled={loading || connections.length === 0}
+            title={
+              connections.length === 0
+                ? "Connect with students before scheduling"
+                : "Schedule a learning session"
+            }
+          >
+            <Plus size={18} />
+            Schedule Session
+          </button>
+        </div>
       </div>
+
+      {/* AVAILABILITY REMINDER */}
+      {!availabilityLoading && myAvailability.length === 0 && (
+        <div className="sessions-notice-banner">
+          <div>
+            <strong>Set your weekly availability first</strong>
+            <p>
+              SkillSwap checks your available hours when creating or accepting
+              session invitations.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowAvailabilityModal(true)}
+          >
+            Add Availability
+          </button>
+        </div>
+      )}
+
+      {pageError && (
+        <div className="sessions-alert" role="alert">
+          <AlertCircle size={17} />
+          <span>{pageError}</span>
+        </div>
+      )}
 
       {/* STATS */}
       <div className="sessions-stats">
@@ -167,7 +633,7 @@ export default function SessionsTab({
           </div>
           <div>
             <span>Total Sessions</span>
-            <strong>{sessions.length}</strong>
+            <strong>{enrichedSessions.length}</strong>
           </div>
         </div>
 
@@ -198,7 +664,8 @@ export default function SessionsTab({
           <div>
             <h2>Your Sessions</h2>
             <p>
-              Keep track of your teaching and learning activities.
+              Keep track of your scheduled, pending, and completed peer
+              sessions.
             </p>
           </div>
           <CalendarCheck size={23} />
@@ -219,110 +686,118 @@ export default function SessionsTab({
         </div>
 
         {/* SESSION CARDS */}
-        <div className="sessions-grid">
-          {filteredSessions.map((session) => (
-            <article className="session-card" key={session.id}>
-              <div className="session-card-top">
-                <span
-                  className={`session-status ${session.status.toLowerCase()}`}
-                >
-                  {session.status}
-                </span>
-
-                <span className="session-type">
-                  {session.type}
-                </span>
-              </div>
-
-              <div className="session-card-icon">
-                <BookOpen size={22} />
-              </div>
-
-              <h3>{session.title}</h3>
-              <p className="session-skill">{session.skill}</p>
-
-              <div className="session-partner">
-                <div className="session-avatar">
-                  {session.initials}
-                </div>
-
-                <div>
-                  <span>Learning partner</span>
-                  <strong>{session.partner}</strong>
-                </div>
-              </div>
-
-              <div className="session-meta">
-                <div>
-                  <CalendarDays size={16} />
-                  {formatDate(session.date)}
-                </div>
-
-                <div>
-                  <Clock3 size={16} />
-                  {formatTime(session.time)} · {session.duration} min
-                </div>
-              </div>
-
-              <button
-                type="button"
-                className="session-details-btn"
-                onClick={() => setSelectedSession(session)}
-              >
-                View Details <ArrowRight size={16} />
-              </button>
-            </article>
-          ))}
-        </div>
-
-        {/* EMPTY STATE */}
-        {filteredSessions.length === 0 && (
+        {sessionsLoading ? (
           <div className="sessions-empty">
-            <CalendarDays size={36} />
-
-            <h3>
-              {sessions.length === 0
-                ? "No sessions yet"
-                : "No sessions found"}
-            </h3>
-
-            <p>
-              {sessions.length === 0
-                ? "Your learning journey starts with a conversation. Connect with students and schedule your first session!"
-                : "Try another filter or schedule a new learning session."}
-            </p>
-
-            <button
-              type="button"
-              onClick={() => setShowForm(true)}
-              disabled={loading || connections.length === 0}
-              title={
-                connections.length === 0
-                  ? "Connect with students before scheduling"
-                  : "Schedule a learning session"
-              }
-            >
-              <Plus size={16} />
-              {connections.length === 0
-                ? "Connect with students first"
-                : "Schedule a session"}
-            </button>
+            <Loader2 size={30} className="sessions-spinner" />
+            <p>Loading your sessions...</p>
           </div>
+        ) : (
+          <>
+            <div className="sessions-grid">
+              {filteredSessions.map((session) => (
+                <article className="session-card" key={session.sessionId}>
+                  <div className="session-card-top">
+                    <span
+                      className={`session-status ${session.displayStatus.toLowerCase()}`}
+                    >
+                      {session.displayStatus}
+                    </span>
+
+                    <span className="session-type">
+                      {session.isOrganizer ? "Host" : "Invited"} ·{" "}
+                      {session.mode === "ONLINE" ? "Online" : "In-person"}
+                    </span>
+                  </div>
+
+                  <div className="session-card-icon">
+                    <BookOpen size={22} />
+                  </div>
+
+                  <h3>{session.title}</h3>
+                  {session.description && (
+                    <p className="session-skill">{session.description}</p>
+                  )}
+
+                  <div className="session-partner">
+                    <div className="session-avatar">{session.initials}</div>
+
+                    <div>
+                      <span>
+                        {session.isOrganizer ? "Invited peer" : "Organizer"}
+                      </span>
+                      <strong>{session.partnerName}</strong>
+                    </div>
+                  </div>
+
+                  <div className="session-meta">
+                    <div>
+                      <CalendarDays size={16} />
+                      {formatDate(session.startDate)}
+                    </div>
+
+                    <div>
+                      <Clock3 size={16} />
+                      {formatTime(session.startDate)} ·{" "}
+                      {session.durationMinutes} min
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="session-details-btn"
+                    onClick={() => openSessionDetails(session)}
+                  >
+                    View Details <ArrowRight size={16} />
+                  </button>
+                </article>
+              ))}
+            </div>
+
+            {/* EMPTY STATE */}
+            {filteredSessions.length === 0 && (
+              <div className="sessions-empty">
+                <CalendarDays size={36} />
+
+                <h3>
+                  {enrichedSessions.length === 0
+                    ? "No sessions yet"
+                    : "No sessions found"}
+                </h3>
+
+                <p>
+                  {enrichedSessions.length === 0
+                    ? "Connect with students, set your availability, and schedule your first session!"
+                    : "Try another filter or schedule a new learning session."}
+                </p>
+
+                <button
+                  type="button"
+                  onClick={openCreateModal}
+                  disabled={loading || connections.length === 0}
+                  title={
+                    connections.length === 0
+                      ? "Connect with students before scheduling"
+                      : "Schedule a learning session"
+                  }
+                >
+                  <Plus size={16} />
+                  {connections.length === 0
+                    ? "Connect with students first"
+                    : "Schedule a session"}
+                </button>
+              </div>
+            )}
+          </>
         )}
       </div>
 
       {/* CREATE SESSION MODAL */}
       {showForm && (
         <div className="sessions-modal-overlay">
-          <form
-            className="sessions-modal"
-            onSubmit={createSession}
-          >
+          <form className="sessions-modal" onSubmit={handleCreateSession}>
             <div className="sessions-modal-heading">
               <div>
-                <span className="sessions-eyebrow">
-                  NEW SESSION
-                </span>
+                <span className="sessions-eyebrow">NEW SESSION</span>
                 <h2>Schedule a Session</h2>
               </div>
 
@@ -330,32 +805,43 @@ export default function SessionsTab({
                 type="button"
                 onClick={() => setShowForm(false)}
                 aria-label="Close"
+                disabled={creating}
               >
                 <X size={21} />
               </button>
             </div>
 
+            {formError && (
+              <div className="sessions-alert" role="alert">
+                <AlertCircle size={16} />
+                <span>{formError}</span>
+              </div>
+            )}
+
             <label>
               Session title
               <input
                 required
+                minLength={3}
+                maxLength={100}
                 value={form.title}
-                onChange={(e) =>
-                  setForm({ ...form, title: e.target.value })
-                }
+                onChange={(e) => setForm({ ...form, title: e.target.value })}
                 placeholder="e.g. React Hooks Masterclass"
+                disabled={creating}
               />
             </label>
 
             <label>
-              Skill
-              <input
-                required
-                value={form.skill}
+              Topic / Description (optional)
+              <textarea
+                rows={2}
+                maxLength={1000}
+                value={form.description}
                 onChange={(e) =>
-                  setForm({ ...form, skill: e.target.value })
+                  setForm({ ...form, description: e.target.value })
                 }
-                placeholder="e.g. React Development"
+                placeholder="What will you cover in this session?"
+                disabled={creating}
               />
             </label>
 
@@ -363,11 +849,14 @@ export default function SessionsTab({
               Learning partner
               <select
                 required
-                value={form.partner}
-                onChange={(e) =>
-                  setForm({ ...form, partner: e.target.value })
-                }
-                disabled={loading || connections.length === 0}
+                value={form.receiverId}
+                onChange={(e) => {
+                  const nextReceiverId = e.target.value;
+                  setForm({ ...form, receiverId: nextReceiverId });
+                  setPartnerAvailability([]);
+                  setPartnerAvailabilityLoading(Boolean(nextReceiverId));
+                }}
+                disabled={loading || connections.length === 0 || creating}
               >
                 <option value="">
                   {loading
@@ -380,13 +869,32 @@ export default function SessionsTab({
                 {connections.map((connection) => (
                   <option
                     key={connection.connectionId}
-                    value={connection.user.name}
+                    value={connection.user.userId}
                   >
                     {connection.user.name}
                   </option>
                 ))}
               </select>
             </label>
+
+            {form.receiverId && (
+              <div className="sessions-partner-avail">
+                <strong>Partner&apos;s weekly availability:</strong>
+                {partnerAvailabilityLoading ? (
+                  <span>Checking availability...</span>
+                ) : partnerAvailability.length === 0 ? (
+                  <span>No availability slots added yet.</span>
+                ) : (
+                  <ul>
+                    {partnerAvailability.map((slot) => (
+                      <li key={slot.availabilityId}>
+                        {formatUtcSlotLocal(slot)}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
 
             <div className="sessions-form-row">
               <label>
@@ -396,9 +904,8 @@ export default function SessionsTab({
                   required
                   min={today}
                   value={form.date}
-                  onChange={(e) =>
-                    setForm({ ...form, date: e.target.value })
-                  }
+                  onChange={(e) => setForm({ ...form, date: e.target.value })}
+                  disabled={creating}
                 />
               </label>
 
@@ -408,49 +915,224 @@ export default function SessionsTab({
                   type="time"
                   required
                   value={form.time}
-                  onChange={(e) =>
-                    setForm({ ...form, time: e.target.value })
-                  }
+                  onChange={(e) => setForm({ ...form, time: e.target.value })}
+                  disabled={creating}
                 />
               </label>
             </div>
 
-            <label>
-              Duration
-              <select
-                value={form.duration}
-                onChange={(e) =>
-                  setForm({ ...form, duration: e.target.value })
-                }
-              >
-                <option value="30">30 minutes</option>
-                <option value="45">45 minutes</option>
-                <option value="60">60 minutes</option>
-                <option value="90">90 minutes</option>
-              </select>
-            </label>
+            <div className="sessions-form-row">
+              <label>
+                Duration
+                <select
+                  value={form.durationMinutes}
+                  onChange={(e) =>
+                    setForm({ ...form, durationMinutes: e.target.value })
+                  }
+                  disabled={creating}
+                >
+                  <option value="30">30 minutes</option>
+                  <option value="45">45 minutes</option>
+                  <option value="60">60 minutes</option>
+                  <option value="90">90 minutes</option>
+                  <option value="120">120 minutes</option>
+                </select>
+              </label>
 
-            <label>
-              Session type
-              <select
-                value={form.type}
-                onChange={(e) =>
-                  setForm({ ...form, type: e.target.value })
-                }
-              >
-                <option value="Learning">Learning</option>
-                <option value="Teaching">Teaching</option>
-              </select>
-            </label>
+              <label>
+                Mode
+                <select
+                  value={form.mode}
+                  onChange={(e) => setForm({ ...form, mode: e.target.value })}
+                  disabled={creating}
+                >
+                  <option value="ONLINE">Online</option>
+                  <option value="OFFLINE">In-person</option>
+                </select>
+              </label>
+            </div>
+
+            {form.mode === "ONLINE" ? (
+              <label>
+                Meeting link
+                <input
+                  type="url"
+                  required
+                  value={form.meetingLink}
+                  onChange={(e) =>
+                    setForm({ ...form, meetingLink: e.target.value })
+                  }
+                  placeholder="https://meet.google.com/abc-defg-hij"
+                  disabled={creating}
+                />
+              </label>
+            ) : (
+              <label>
+                Location
+                <input
+                  type="text"
+                  required
+                  maxLength={300}
+                  value={form.location}
+                  onChange={(e) =>
+                    setForm({ ...form, location: e.target.value })
+                  }
+                  placeholder="e.g. Central Library, Room 204"
+                  disabled={creating}
+                />
+              </label>
+            )}
 
             <button
               type="submit"
               className="sessions-submit-btn"
+              disabled={creating}
             >
-              <CalendarCheck size={17} />
-              Create Session
+              {creating ? (
+                <>
+                  <Loader2 size={17} className="sessions-spinner" />
+                  Scheduling...
+                </>
+              ) : (
+                <>
+                  <CalendarCheck size={17} />
+                  Create Session
+                </>
+              )}
             </button>
           </form>
+        </div>
+      )}
+
+      {/* AVAILABILITY MODAL */}
+      {showAvailabilityModal && (
+        <div className="sessions-modal-overlay">
+          <div className="sessions-modal">
+            <div className="sessions-modal-heading">
+              <div>
+                <span className="sessions-eyebrow">WEEKLY SCHEDULE</span>
+                <h2>Manage Availability</h2>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowAvailabilityModal(false)}
+                aria-label="Close"
+              >
+                <X size={21} />
+              </button>
+            </div>
+
+            {availabilityError && (
+              <div className="sessions-alert" role="alert">
+                <AlertCircle size={16} />
+                <span>{availabilityError}</span>
+              </div>
+            )}
+
+            <form
+              className="availability-form"
+              onSubmit={handleAddAvailability}
+            >
+              <label>
+                Day of week
+                <select
+                  value={availabilityForm.dayOfWeek}
+                  onChange={(e) =>
+                    setAvailabilityForm({
+                      ...availabilityForm,
+                      dayOfWeek: e.target.value,
+                    })
+                  }
+                  disabled={availabilitySubmitting}
+                >
+                  {DAYS_OF_WEEK.map((day) => (
+                    <option key={day} value={day}>
+                      {DAY_LABELS[day]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <div className="sessions-form-row">
+                <label>
+                  Start time
+                  <input
+                    type="time"
+                    required
+                    value={availabilityForm.startTime}
+                    onChange={(e) =>
+                      setAvailabilityForm({
+                        ...availabilityForm,
+                        startTime: e.target.value,
+                      })
+                    }
+                    disabled={availabilitySubmitting}
+                  />
+                </label>
+
+                <label>
+                  End time
+                  <input
+                    type="time"
+                    required
+                    value={availabilityForm.endTime}
+                    onChange={(e) =>
+                      setAvailabilityForm({
+                        ...availabilityForm,
+                        endTime: e.target.value,
+                      })
+                    }
+                    disabled={availabilitySubmitting}
+                  />
+                </label>
+              </div>
+
+              <button
+                type="submit"
+                className="sessions-submit-btn"
+                disabled={availabilitySubmitting}
+              >
+                {availabilitySubmitting ? (
+                  <>
+                    <Loader2 size={17} className="sessions-spinner" />
+                    Adding slot...
+                  </>
+                ) : (
+                  <>
+                    <Plus size={17} />
+                    Add Availability Slot
+                  </>
+                )}
+              </button>
+            </form>
+
+            <div className="availability-list">
+              <h3>Your current slots</h3>
+              {myAvailability.length === 0 ? (
+                <p className="availability-empty">
+                  No availability slots added yet.
+                </p>
+              ) : (
+                <ul>
+                  {myAvailability.map((slot) => (
+                    <li key={slot.availabilityId}>
+                      <span>{formatUtcSlotLocal(slot)}</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleDeleteAvailability(slot.availabilityId)
+                        }
+                        aria-label="Remove availability slot"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
         </div>
       )}
 
@@ -460,96 +1142,312 @@ export default function SessionsTab({
           <div className="sessions-modal session-details-modal">
             <div className="sessions-modal-heading">
               <div>
-                <span className="sessions-eyebrow">
-                  SESSION DETAILS
-                </span>
+                <span className="sessions-eyebrow">SESSION DETAILS</span>
                 <h2>{selectedSession.title}</h2>
               </div>
 
               <button
                 type="button"
-                onClick={() => setSelectedSession(null)}
+                onClick={() => setSelectedSessionId(null)}
                 aria-label="Close"
+                disabled={actionLoading}
               >
                 <X size={21} />
               </button>
             </div>
 
-            <div className="session-detail-row">
-              <BookOpen size={18} />
-              <span>{selectedSession.skill}</span>
-            </div>
+            {detailError && (
+              <div className="sessions-alert" role="alert">
+                <AlertCircle size={16} />
+                <span>{detailError}</span>
+              </div>
+            )}
+
+            {selectedSession.description && (
+              <div className="session-detail-row">
+                <BookOpen size={18} />
+                <span>{selectedSession.description}</span>
+              </div>
+            )}
 
             <div className="session-detail-row">
               <Users size={18} />
-              <span>{selectedSession.partner}</span>
+              <span>
+                {selectedSession.partnerName} (
+                {selectedSession.isOrganizer ? "Invited peer" : "Organizer"})
+              </span>
             </div>
 
             <div className="session-detail-row">
               <CalendarDays size={18} />
-              <span>{formatDate(selectedSession.date)}</span>
+              <span>{formatDate(selectedSession.startDate)}</span>
             </div>
 
             <div className="session-detail-row">
               <Clock3 size={18} />
               <span>
-                {formatTime(selectedSession.time)} ·{" "}
-                {selectedSession.duration} minutes
+                {formatTime(selectedSession.startDate)} ·{" "}
+                {selectedSession.durationMinutes} minutes
               </span>
             </div>
 
-            <div className="session-detail-status">
-              Status: <strong>{selectedSession.status}</strong>
+            <div className="session-detail-row">
+              {selectedSession.mode === "ONLINE" ? (
+                <>
+                  <Video size={18} />
+                  {selectedSession.meetingLink ? (
+                    <a
+                      href={selectedSession.meetingLink}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="session-meeting-link"
+                    >
+                      Join online meeting <ExternalLink size={14} />
+                    </a>
+                  ) : (
+                    <span>Online session</span>
+                  )}
+                </>
+              ) : (
+                <>
+                  <MapPin size={18} />
+                  <span>{selectedSession.location || "In-person"}</span>
+                </>
+              )}
             </div>
 
-            <div className="session-detail-actions">
-              {selectedSession.status === "Pending" && (
-                <button
-                  type="button"
-                  className="sessions-submit-btn"
-                  onClick={() =>
-                    updateStatus(selectedSession.id, "Accepted")
-                  }
-                >
-                  Accept Session
-                </button>
+            <div className="session-detail-status">
+              Status: <strong>{selectedSession.displayStatus}</strong>
+              {selectedSession.partnerParticipant && (
+                <span className="session-detail-substatus">
+                  {" "}
+                  · Partner status:{" "}
+                  {selectedSession.partnerParticipant.status.toLowerCase()}
+                </span>
               )}
+              {selectedSession.status === "COMPLETED" &&
+                selectedSession.partnerParticipant && (
+                  <span className="session-detail-substatus">
+                    {" "}
+                    · Attendance:{" "}
+                    {selectedSession.partnerParticipant.attendanceStatus.toLowerCase()}
+                  </span>
+                )}
+            </div>
 
-              {selectedSession.status === "Accepted" && (
-                <button
-                  type="button"
-                  className="sessions-submit-btn"
-                  onClick={() =>
-                    updateStatus(selectedSession.id, "Completed")
-                  }
-                >
-                  <CheckCircle2 size={17} />
-                  Mark Completed
-                </button>
-              )}
+            {/* RESCHEDULE FORM */}
+            {rescheduleMode && (
+              <form
+                className="session-reschedule-form"
+                onSubmit={handleRescheduleSubmit}
+              >
+                <div className="sessions-form-row">
+                  <label>
+                    New date
+                    <input
+                      type="date"
+                      required
+                      min={today}
+                      value={rescheduleForm.date}
+                      onChange={(e) =>
+                        setRescheduleForm({
+                          ...rescheduleForm,
+                          date: e.target.value,
+                        })
+                      }
+                      disabled={actionLoading}
+                    />
+                  </label>
+                  <label>
+                    New time
+                    <input
+                      type="time"
+                      required
+                      value={rescheduleForm.time}
+                      onChange={(e) =>
+                        setRescheduleForm({
+                          ...rescheduleForm,
+                          time: e.target.value,
+                        })
+                      }
+                      disabled={actionLoading}
+                    />
+                  </label>
+                </div>
 
-              {selectedSession.status !== "Completed" &&
-                selectedSession.status !== "Cancelled" && (
+                <label>
+                  Duration
+                  <select
+                    value={rescheduleForm.durationMinutes}
+                    onChange={(e) =>
+                      setRescheduleForm({
+                        ...rescheduleForm,
+                        durationMinutes: e.target.value,
+                      })
+                    }
+                    disabled={actionLoading}
+                  >
+                    <option value="30">30 minutes</option>
+                    <option value="45">45 minutes</option>
+                    <option value="60">60 minutes</option>
+                    <option value="90">90 minutes</option>
+                    <option value="120">120 minutes</option>
+                  </select>
+                </label>
+
+                <div className="session-reschedule-actions">
+                  <button
+                    type="submit"
+                    className="sessions-submit-btn"
+                    disabled={actionLoading}
+                  >
+                    {actionLoading ? "Saving..." : "Save New Time"}
+                  </button>
                   <button
                     type="button"
-                    className="session-cancel-btn"
-                    onClick={() =>
-                      updateStatus(selectedSession.id, "Cancelled")
-                    }
+                    className="session-secondary-btn"
+                    onClick={() => setRescheduleMode(false)}
+                    disabled={actionLoading}
                   >
-                    Cancel Session
+                    Cancel Edit
                   </button>
+                </div>
+              </form>
+            )}
+
+            {/* DETAIL ACTIONS */}
+            <div className="session-detail-actions">
+              {!selectedSession.isOrganizer &&
+                selectedSession.status === "SCHEDULED" &&
+                selectedSession.myParticipant?.status === "INVITED" && (
+                  <>
+                    <button
+                      type="button"
+                      className="sessions-submit-btn"
+                      disabled={actionLoading}
+                      onClick={() =>
+                        runDetailAction(() =>
+                          acceptSessionInvitation(selectedSession.sessionId)
+                        )
+                      }
+                    >
+                      <CheckCircle2 size={17} />
+                      Accept Invitation
+                    </button>
+
+                    <button
+                      type="button"
+                      className="session-cancel-btn"
+                      disabled={actionLoading}
+                      onClick={() =>
+                        runDetailAction(() =>
+                          rejectSessionInvitation(selectedSession.sessionId)
+                        )
+                      }
+                    >
+                      Decline Invitation
+                    </button>
+                  </>
+                )}
+
+              {selectedSession.isOrganizer &&
+                selectedSession.status === "SCHEDULED" && (
+                  <>
+                    {!rescheduleMode && (
+                      <button
+                        type="button"
+                        className="session-secondary-btn"
+                        disabled={actionLoading}
+                        onClick={() => setRescheduleMode(true)}
+                      >
+                        <CalendarClock size={17} />
+                        Reschedule Session
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      className="sessions-submit-btn"
+                      disabled={actionLoading || !selectedSession.isPastEnd}
+                      title={
+                        selectedSession.isPastEnd
+                          ? "Mark this session as completed"
+                          : "Available after the scheduled end time"
+                      }
+                      onClick={() =>
+                        runDetailAction(() =>
+                          completeSession(selectedSession.sessionId)
+                        )
+                      }
+                    >
+                      <CheckCircle2 size={17} />
+                      {selectedSession.isPastEnd
+                        ? "Mark Completed"
+                        : "Mark Completed (after session ends)"}
+                    </button>
+
+                    <button
+                      type="button"
+                      className="session-cancel-btn"
+                      disabled={actionLoading}
+                      onClick={() =>
+                        runDetailAction(() =>
+                          cancelSession(selectedSession.sessionId)
+                        )
+                      }
+                    >
+                      Cancel Session
+                    </button>
+                  </>
+                )}
+
+              {selectedSession.isOrganizer &&
+                selectedSession.status === "COMPLETED" &&
+                selectedSession.partnerParticipant?.status === "ACCEPTED" && (
+                  <div className="session-attendance-actions">
+                    <span>Mark learner attendance:</span>
+                    <div>
+                      <button
+                        type="button"
+                        className="sessions-submit-btn"
+                        disabled={actionLoading}
+                        onClick={() =>
+                          runDetailAction(() =>
+                            markSessionAttendance(
+                              selectedSession.sessionId,
+                              selectedSession.partnerParticipant.userId,
+                              "PRESENT"
+                            )
+                          )
+                        }
+                      >
+                        <UserCheck size={16} />
+                        Present
+                      </button>
+
+                      <button
+                        type="button"
+                        className="session-cancel-btn"
+                        disabled={actionLoading}
+                        onClick={() =>
+                          runDetailAction(() =>
+                            markSessionAttendance(
+                              selectedSession.sessionId,
+                              selectedSession.partnerParticipant.userId,
+                              "ABSENT"
+                            )
+                          )
+                        }
+                      >
+                        Absent
+                      </button>
+                    </div>
+                  </div>
                 )}
             </div>
           </div>
         </div>
       )}
-
-      {/* DEMO NOTE */}
-      <p className="sessions-demo-note">
-        <GraduationCap size={15} />
-        Demo mode · Session changes are stored temporarily in this page.
-      </p>
     </div>
   );
 }

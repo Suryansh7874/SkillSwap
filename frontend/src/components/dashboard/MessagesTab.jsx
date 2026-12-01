@@ -1,19 +1,25 @@
-
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowLeft,
+  CheckCheck,
+  Download,
+  FileText,
+  Image as ImageIcon,
+  Loader2,
+  MessageCircle,
+  MoreVertical,
+  Paperclip,
   Search,
   Send,
-  Paperclip,
-  MoreVertical,
-  MessageCircle,
-  CheckCheck,
-  ArrowLeft,
+  X,
 } from "lucide-react";
 
 import {
+  downloadMessageFile,
   getConversation,
-  markConversationAsRead,
   getUnreadMessageCounts,
+  markConversationAsRead,
+  uploadMessageFile,
 } from "../../services/messageService";
 
 import {
@@ -22,6 +28,56 @@ import {
 } from "../../services/socketService";
 
 import "./MessagesTab.css";
+
+const FILE_MARKER_START = "[[FILE:";
+const FILE_MARKER_END = "]]";
+const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
+
+const BLOCKED_EXTENSIONS = new Set([
+  ".exe",
+  ".bat",
+  ".cmd",
+  ".com",
+  ".msi",
+  ".ps1",
+  ".vbs",
+  ".scr",
+  ".dll",
+  ".pif",
+  ".hta",
+]);
+
+const formatFileSize = (bytes = 0) => {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+};
+
+const parseMessageContent = (content = "") => {
+  if (!content.startsWith(FILE_MARKER_START)) {
+    return { file: null, text: content };
+  }
+
+  const endIdx = content.indexOf(FILE_MARKER_END);
+  if (endIdx === -1) {
+    return { file: null, text: content };
+  }
+
+  try {
+    const file = JSON.parse(
+      content.slice(FILE_MARKER_START.length, endIdx)
+    );
+    const rest = content.slice(endIdx + FILE_MARKER_END.length).replace(/^\n/, "");
+
+    if (file?.id && file?.name) {
+      return { file, text: rest };
+    }
+  } catch {
+    // Fallback to plain text if marker is malformed
+  }
+
+  return { file: null, text: content };
+};
 
 export default function MessagesTab({
   currentUser,
@@ -32,6 +88,10 @@ export default function MessagesTab({
   const [messages, setMessages] = useState([]);
   const [unreadCounts, setUnreadCounts] = useState({});
   const [message, setMessage] = useState("");
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [downloadingFileId, setDownloadingFileId] = useState(null);
   const [search, setSearch] = useState("");
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [chatLoading, setChatLoading] = useState(false);
@@ -41,8 +101,11 @@ export default function MessagesTab({
 
   const socketRef = useRef(null);
   const activeChatRef = useRef(activeChat);
+  const fileInputRef = useRef(null);
 
-  activeChatRef.current = activeChat;
+  useEffect(() => {
+    activeChatRef.current = activeChat;
+  }, [activeChat]);
 
   const contacts = useMemo(
     () =>
@@ -63,6 +126,7 @@ export default function MessagesTab({
   // Connect Socket.IO and listen for real-time events
   useEffect(() => {
     let socket;
+    let disposed = false;
 
     const handleNewMessage = (newMessage) => {
       const currentUserId = currentUser?.userId;
@@ -146,13 +210,17 @@ export default function MessagesTab({
       socket.on("new_message", handleNewMessage);
       socket.on("message_read", handleMessageRead);
 
-      setSocketConnected(socket.connected);
+      if (socket.connected) {
+        Promise.resolve().then(() => {
+          if (!disposed) setSocketConnected(true);
+        });
+      }
     } catch (err) {
       console.error("Unable to initialize messaging:", err);
-      setSocketConnected(false);
     }
 
     return () => {
+      disposed = true;
       if (socket) {
         socket.off("new_message", handleNewMessage);
         socket.off("message_read", handleMessageRead);
@@ -198,7 +266,6 @@ export default function MessagesTab({
   // Load conversation history when a contact is selected
   useEffect(() => {
     if (!activeChat) {
-      setMessages([]);
       return;
     }
 
@@ -264,7 +331,13 @@ export default function MessagesTab({
 
   const openChat = (userId) => {
     setActiveChat(userId);
+    setMessages([]);
+    setSelectedFile(null);
+    setSendError("");
     setMobileChatOpen(true);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
   };
 
   const formatTime = (date) => {
@@ -276,13 +349,122 @@ export default function MessagesTab({
     });
   };
 
-  // Send a message using the backend Socket.IO event
-  const sendMessage = (e) => {
+  const handleFileSelect = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const extMatch = file.name.toLowerCase().match(/\.[a-z0-9]{1,10}$/);
+    const ext = extMatch ? extMatch[0] : "";
+
+    if (ext && BLOCKED_EXTENSIONS.has(ext)) {
+      setSendError("Executable file types are not permitted.");
+      e.target.value = "";
+      return;
+    }
+
+    if (file.size === 0) {
+      setSendError("Cannot upload an empty file.");
+      e.target.value = "";
+      return;
+    }
+
+    if (file.size > MAX_FILE_SIZE_BYTES) {
+      setSendError("File size cannot exceed 10 MB.");
+      e.target.value = "";
+      return;
+    }
+
+    setSendError("");
+    setSelectedFile(file);
+  };
+
+  const clearSelectedFile = () => {
+    setSelectedFile(null);
+    setUploadProgress(0);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  };
+
+  const handleDownloadAttachment = async (file) => {
+    setSendError("");
+    setDownloadingFileId(file.id);
+    try {
+      const blob = await downloadMessageFile(file.id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = file.name;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setSendError(
+        err.response?.data?.message || "Unable to download this file."
+      );
+    } finally {
+      setDownloadingFileId(null);
+    }
+  };
+
+  // Send a message (or upload file attachment)
+  const sendMessage = async (e) => {
     e.preventDefault();
+
+    if (!activeChat || uploading) return;
+
+    if (selectedFile) {
+      const caption = message.trim();
+      if (caption.length > 1000) {
+        setSendError("File caption cannot exceed 1000 characters.");
+        return;
+      }
+
+      setSendError("");
+      setUploading(true);
+      setUploadProgress(0);
+
+      try {
+        const res = await uploadMessageFile(
+          activeChat,
+          selectedFile,
+          caption,
+          (progressEvent) => {
+            if (progressEvent.total) {
+              setUploadProgress(
+                Math.round((progressEvent.loaded * 100) / progressEvent.total)
+              );
+            }
+          }
+        );
+
+        const created = res?.data;
+        if (created?.messageId) {
+          setMessages((previous) => {
+            if (previous.some((m) => m.messageId === created.messageId)) {
+              return previous;
+            }
+            return [...previous, created];
+          });
+        }
+
+        clearSelectedFile();
+        setMessage("");
+      } catch (err) {
+        setSendError(
+          err.response?.data?.message || "Unable to upload your file."
+        );
+      } finally {
+        setUploading(false);
+        setUploadProgress(0);
+      }
+      return;
+    }
 
     const content = message.trim();
 
-    if (!content || !activeChat) return;
+    if (!content) return;
 
     const socket = socketRef.current;
 
@@ -323,7 +505,7 @@ export default function MessagesTab({
         <div>
           <span className="messages-eyebrow">STAY CONNECTED</span>
           <h1>Your Messages</h1>
-          <p>Share ideas, ask questions and learn together.</p>
+          <p>Share ideas, files, ask questions and learn together.</p>
         </div>
 
         <div className="messages-heading-icon">
@@ -483,8 +665,9 @@ export default function MessagesTab({
                   </div>
                 ) : (
                   messages.map((msg) => {
-                    const mine =
-                      msg.senderId === currentUser?.userId;
+                    const mine = msg.senderId === currentUser?.userId;
+                    const { file, text } = parseMessageContent(msg.content);
+                    const isImage = file?.mime?.startsWith("image/");
 
                     return (
                       <div
@@ -494,7 +677,42 @@ export default function MessagesTab({
                         }`}
                       >
                         <div className="messages-bubble">
-                          <p>{msg.content}</p>
+                          {file && (
+                            <div className="messages-attachment-card">
+                              <div className="messages-attachment-icon">
+                                {isImage ? (
+                                  <ImageIcon size={18} />
+                                ) : (
+                                  <FileText size={18} />
+                                )}
+                              </div>
+
+                              <div className="messages-attachment-meta">
+                                <strong title={file.name}>{file.name}</strong>
+                                <small>{formatFileSize(file.size)}</small>
+                              </div>
+
+                              <button
+                                type="button"
+                                className="messages-attachment-download"
+                                onClick={() => handleDownloadAttachment(file)}
+                                disabled={downloadingFileId === file.id}
+                                aria-label={`Download ${file.name}`}
+                                title="Download file"
+                              >
+                                {downloadingFileId === file.id ? (
+                                  <Loader2
+                                    size={15}
+                                    className="messages-spinner"
+                                  />
+                                ) : (
+                                  <Download size={15} />
+                                )}
+                              </button>
+                            </div>
+                          )}
+
+                          {text && <p>{text}</p>}
 
                           <span>
                             {formatTime(msg.createdAt)}
@@ -517,16 +735,52 @@ export default function MessagesTab({
                 )}
               </div>
 
+              {selectedFile && (
+                <div className="messages-selected-file">
+                  <div className="messages-selected-file-info">
+                    <Paperclip size={15} />
+                    <strong title={selectedFile.name}>
+                      {selectedFile.name}
+                    </strong>
+                    <small>{formatFileSize(selectedFile.size)}</small>
+                    {uploading && (
+                      <small className="messages-upload-progress">
+                        Uploading {uploadProgress}%
+                      </small>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    className="messages-selected-file-clear"
+                    onClick={clearSelectedFile}
+                    disabled={uploading}
+                    aria-label="Remove attachment"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+              )}
+
               <form
                 className="messages-input-area"
                 onSubmit={sendMessage}
               >
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  hidden
+                  onChange={handleFileSelect}
+                  disabled={uploading}
+                />
+
                 <button
                   type="button"
                   className="messages-icon-button"
-                  title="Attachments are not available yet"
-                  aria-label="Attachments unavailable"
-                  disabled
+                  title="Attach a file (max 10 MB)"
+                  aria-label="Attach a file"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploading}
                 >
                   <Paperclip size={19} />
                 </button>
@@ -537,17 +791,30 @@ export default function MessagesTab({
                     setMessage(e.target.value);
                     setSendError("");
                   }}
-                  placeholder="Type your message..."
-                  maxLength={2000}
+                  placeholder={
+                    selectedFile
+                      ? "Add an optional caption..."
+                      : "Type your message..."
+                  }
+                  maxLength={selectedFile ? 1000 : 2000}
+                  disabled={uploading}
                 />
 
                 <button
                   type="submit"
                   className="messages-send-button"
-                  disabled={!message.trim() || !socketConnected}
-                  aria-label="Send message"
+                  disabled={
+                    uploading ||
+                    (!message.trim() && !selectedFile) ||
+                    (!selectedFile && !socketConnected)
+                  }
+                  aria-label={selectedFile ? "Send file" : "Send message"}
                 >
-                  <Send size={18} />
+                  {uploading ? (
+                    <Loader2 size={18} className="messages-spinner" />
+                  ) : (
+                    <Send size={18} />
+                  )}
                 </button>
               </form>
 
@@ -557,7 +824,7 @@ export default function MessagesTab({
                 </p>
               )}
 
-              {!socketConnected && (
+              {!socketConnected && !selectedFile && (
                 <p className="messages-send-error">
                   Connecting to messaging server...
                 </p>

@@ -1,4 +1,3 @@
-
 import api from "./api";
 import { getConnectedUsers } from "./connectionService";
 
@@ -23,5 +22,34 @@ export const markConversationAsRead = async (userId) => {
 // Fetch unread message counts
 export const getUnreadMessageCounts = async () => {
   const response = await api.get("/api/messages/unread");
+  return response.data;
+};
+
+// Upload and send a file attachment in a conversation
+export const uploadMessageFile = async (
+  receiverId,
+  file,
+  caption = "",
+  onUploadProgress
+) => {
+  const response = await api.post(`/api/messages/upload/${receiverId}`, file, {
+    headers: {
+      "Content-Type": "application/octet-stream",
+      "x-file-name": encodeURIComponent(file.name || "attachment"),
+      "x-file-type": file.type || "application/octet-stream",
+      "x-caption": encodeURIComponent(caption.trim()),
+    },
+    onUploadProgress,
+  });
+
+  return response.data;
+};
+
+// Download an authenticated message attachment as a Blob
+export const downloadMessageFile = async (fileName) => {
+  const response = await api.get(`/api/messages/files/${fileName}`, {
+    responseType: "blob",
+  });
+
   return response.data;
 };

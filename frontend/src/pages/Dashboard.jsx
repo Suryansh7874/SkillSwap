@@ -876,6 +876,7 @@ useEffect(() => {
         )}
        {activeTab === "sessions" && (
   <SessionsTab
+    currentUser={user}
     connections={connections}
     loading={connectionsLoading}
   />
