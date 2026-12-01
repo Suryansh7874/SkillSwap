@@ -685,3 +685,306 @@
   transform: none;
   box-shadow: none;
 }
+
+/* HEADING ACTIONS & AVAILABILITY */
+
+.sessions-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sessions-availability-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border: 1px solid var(--border, #f0e1d0);
+  border-radius: 13px;
+  background: var(--surface, #ffffff);
+  color: var(--text, #29221f);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.sessions-availability-btn:hover {
+  border-color: var(--orange, #f47721);
+  color: var(--orange, #f47721);
+}
+
+.sessions-notice-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  margin-bottom: 22px;
+  border-radius: 16px;
+  border: 1px solid rgba(244, 119, 33, 0.28);
+  background: rgba(244, 119, 33, 0.08);
+}
+
+.sessions-notice-banner strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 800;
+  margin-bottom: 4px;
+}
+
+.sessions-notice-banner p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted, #82766c);
+}
+
+.sessions-notice-banner button {
+  flex-shrink: 0;
+  padding: 10px 14px;
+  border: none;
+  border-radius: 10px;
+  background: var(--orange, #f47721);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.sessions-alert {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 14px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+  border: 1px solid rgba(220, 75, 75, 0.28);
+  background: rgba(220, 75, 75, 0.1);
+  color: #d45b5b;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sessions-modal textarea {
+  width: 100%;
+  min-width: 0;
+  resize: vertical;
+  padding: 12px 13px;
+  border: 1px solid var(--border, #f0e1d0);
+  border-radius: 11px;
+  outline: none;
+  background: var(--surface2, #fff1df);
+  color: var(--text, #29221f);
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.sessions-modal textarea:focus {
+  border-color: var(--orange, #f47721);
+}
+
+.sessions-partner-avail {
+  margin: -6px 0 16px;
+  padding: 11px 13px;
+  border-radius: 11px;
+  border: 1px solid var(--border, #f0e1d0);
+  background: var(--surface2, #fff1df);
+  font-size: 11px;
+  color: var(--muted, #82766c);
+}
+
+.sessions-partner-avail strong {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--text, #29221f);
+}
+
+.sessions-partner-avail ul {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.availability-list {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border, #f0e1d0);
+}
+
+.availability-list h3 {
+  margin: 0 0 12px;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.availability-empty {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted, #82766c);
+}
+
+.availability-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.availability-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--border, #f0e1d0);
+  background: var(--surface2, #fff1df);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.availability-list li button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 8px;
+  background: rgba(220, 75, 75, 0.12);
+  color: #d45b5b;
+  cursor: pointer;
+}
+
+.session-status.rejected {
+  background: rgba(220, 75, 75, 0.12);
+  color: #d45b5b;
+}
+
+.session-meeting-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--orange, #f47721);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.session-meeting-link:hover {
+  text-decoration: underline;
+}
+
+.session-detail-substatus {
+  color: var(--muted, #82766c);
+}
+
+.session-secondary-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border, #f0e1d0);
+  border-radius: 11px;
+  background: var(--surface2, #fff1df);
+  color: var(--text, #29221f);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.session-secondary-btn:hover {
+  border-color: var(--orange, #f47721);
+  color: var(--orange, #f47721);
+}
+
+.session-reschedule-form {
+  padding: 14px;
+  margin-bottom: 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border, #f0e1d0);
+  background: var(--surface2, #fff1df);
+}
+
+.session-reschedule-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.session-attendance-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.session-attendance-actions > span {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted, #82766c);
+}
+
+.session-attendance-actions > div {
+  display: flex;
+  gap: 10px;
+}
+
+.session-attendance-actions > div button {
+  flex: 1;
+}
+
+.sessions-submit-btn:disabled,
+.session-secondary-btn:disabled,
+.session-cancel-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.sessions-spinner {
+  animation: sessionsSpin 0.9s linear infinite;
+}
+
+@keyframes sessionsSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.dark .sessions-availability-btn {
+  background: rgba(32, 36, 44, 0.9);
+  color: var(--text, #f5f0e9);
+}
+
+.dark .sessions-modal textarea,
+.dark .sessions-partner-avail,
+.dark .availability-list li,
+.dark .session-secondary-btn,
+.dark .session-reschedule-form {
+  background: rgba(45, 49, 58, 0.95);
+  color: var(--text, #f5f0e9);
+}
+
+@media (max-width: 600px) {
+  .sessions-heading-actions {
+    width: 100%;
+  }
+
+  .sessions-availability-btn {
+    width: 100%;
+  }
+
+  .sessions-notice-banner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .session-reschedule-actions {
+    flex-direction: column;
+  }
+}

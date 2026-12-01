@@ -637,3 +637,174 @@
   flex-shrink: 0;
   box-shadow: 0 2px 7px rgba(232, 93, 117, 0.25);
 }
+
+/* FILE ATTACHMENTS */
+
+.messages-selected-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 20px;
+  border-top: 1px solid var(--border, #f0e1d0);
+  background: var(--surface2, #fff1df);
+  font-size: 12px;
+}
+
+.messages-selected-file-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text, #29221f);
+}
+
+.messages-selected-file-info svg {
+  color: var(--orange, #f47721);
+  flex-shrink: 0;
+}
+
+.messages-selected-file-info strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.messages-selected-file-info small {
+  color: var(--muted, #82766c);
+  flex-shrink: 0;
+}
+
+.messages-upload-progress {
+  color: var(--orange, #f47721) !important;
+  font-weight: 700;
+}
+
+.messages-selected-file-clear {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 8px;
+  background: rgba(41, 34, 31, 0.08);
+  color: var(--muted, #82766c);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.messages-selected-file-clear:hover:not(:disabled) {
+  color: #d45b5b;
+}
+
+.messages-attachment-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  min-width: 190px;
+  max-width: 100%;
+}
+
+.messages-bubble-row.theirs .messages-attachment-card {
+  background: var(--surface2, #fff1df);
+  border-color: var(--border, #f0e1d0);
+}
+
+.messages-attachment-icon {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.22);
+  flex-shrink: 0;
+}
+
+.messages-bubble-row.theirs .messages-attachment-icon {
+  background: rgba(244, 119, 33, 0.14);
+  color: var(--orange, #f47721);
+}
+
+.messages-attachment-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.messages-attachment-meta strong {
+  font-size: 12px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.messages-attachment-meta small {
+  font-size: 10px;
+  opacity: 0.85;
+}
+
+.messages-attachment-download {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.24);
+  color: inherit;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: 0.18s ease;
+}
+
+.messages-bubble-row.theirs .messages-attachment-download {
+  background: var(--surface, #ffffff);
+  color: var(--orange, #f47721);
+  border: 1px solid var(--border, #f0e1d0);
+}
+
+.messages-attachment-download:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.messages-send-error {
+  margin: 0;
+  padding: 6px 20px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #d45b5b;
+  background: var(--surface, #ffffff);
+}
+
+.messages-spinner {
+  animation: messagesSpin 0.9s linear infinite;
+}
+
+@keyframes messagesSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.dark .messages-selected-file,
+.dark .messages-send-error {
+  background: rgba(32, 36, 44, 0.9);
+}
+
+.dark .messages-bubble-row.theirs .messages-attachment-card {
+  background: rgba(32, 36, 44, 0.95);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.dark .messages-bubble-row.theirs .messages-attachment-download {
+  background: rgba(45, 49, 58, 0.95);
+  border-color: rgba(255, 255, 255, 0.1);
+}
