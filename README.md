@@ -1,347 +1,410 @@
-# SkillMesh
+# SkillSwap: The Alliance of Olympus
 
-### Connect Skills. Exchange Knowledge. Grow Together.
+> **Connect Skills. Exchange Knowledge. Grow Together.**
 
-SkillMesh is a peer-to-peer skill exchange and collaborative learning platform designed to help students learn from one another. Students can showcase the skills they are willing to teach, discover skills they want to learn, connect with suitable learning partners, and organise structured learning sessions.
+SkillSwap is a student-oriented peer-to-peer skill exchange platform
+where students can connect, teach, learn, and collaborate with each
+other.
 
-The project is developed under the academic problem statement **“SkillSwap: The Alliance of Olympus”**.
-
-> **Project status:** Under development. Features listed below describe the planned system and should be updated as they are implemented.
-
----
+The platform aims to create a collaborative learning ecosystem where
+students can discover people with complementary skills, exchange
+knowledge, build meaningful connections, and track their learning
+journeys.
 
 ## Table of Contents
 
-- [Overview](#overview)
-- [Problem Statement](#problem-statement)
-- [How It Works](#how-it-works)
-- [Features](#features)
-- [Technology Stack](#technology-stack)
-- [System Architecture](#system-architecture)
-- [Repository Structure](#repository-structure)
-- [Getting Started](#getting-started)
-- [Environment Variables](#environment-variables)
-- [Development Workflow](#development-workflow)
-- [Contributing](#contributing)
-- [Project Scope and Future Work](#project-scope-and-future-work)
+-   [Overview](#1-overview)
+-   [Problem Statement](#2-problem-statement)
+-   [Key Features](#3-key-features)
+-   [Technology Stack](#4-technology-stack)
+-   [Project Architecture](#5-project-architecture)
+-   [Backend Modules](#6-backend-modules)
+-   [API Overview](#7-api-overview)
+-   [Real-Time Messaging](#8-real-time-messaging-events)
+-   [Database Design](#9-database-design)
+-   [Installation and Setup](#10-installation-and-setup)
+-   [Environment Variables](#environment-variables)
+-   [Running the Project](#running-the-project)
+-   [Project Roadmap](#11-project-roadmap)
+-   [Future Scope](#12-future-scope)
+-   [Contributors](#13-contributors)
 
----
+## 1. Overview
 
-## Overview
+Students often possess valuable skills but lack an effective platform to
+exchange knowledge with their peers.
 
-Students have different strengths, interests, and learning goals. One student may be comfortable with Python but want to learn UI/UX design, while another may know UI/UX design and want to improve their Python skills.
+For example: - A student proficient in Python may want to learn React. -
+Another student skilled in React may want to learn Python.
 
-SkillMesh aims to connect such students and make knowledge exchange more organised.
+SkillSwap bridges this gap by enabling students to connect based on
+their teaching and learning interests.
 
-Rather than treating learning as a one-way process, the platform encourages students to act as both **learners and teachers**. It combines skill discovery, partner matching, communication, session management, progress tracking, and AI-assisted learning support.
+Unlike conventional learning platforms, SkillSwap emphasizes
+peer-to-peer knowledge exchange, collaboration, and community-driven
+learning.
 
-## Problem Statement
+## 2. Problem Statement
 
-Finding suitable learning partners within an academic community can be difficult. Students may not know who can teach a particular skill, whether that person's claimed proficiency is reliable, or how to coordinate and evaluate a learning session.
+Students frequently face difficulties in:
 
-SkillMesh aims to address these challenges through a centralised platform for:
+-   Finding peers who can teach specific skills.
+-   Discovering students with complementary learning interests.
+-   Building meaningful academic connections.
+-   Coordinating collaborative learning sessions.
+-   Tracking their learning progress.
+-   Establishing credibility for the skills they claim to possess.
 
-- Discovering students by the skills they can teach and want to learn.
-- Finding compatible learning partners.
-- Managing connections and communication.
-- Organising learning sessions and availability.
-- Tracking progress and collecting feedback.
-- Supporting skill credibility through evidence and assessments.
+SkillSwap aims to address these challenges through a unified platform
+for student collaboration and skill exchange.
 
-## How It Works
+## 3. Key Features
 
-The intended learning journey is:
+### User Authentication
 
-1. **Create a profile** — Register and add academic details, interests, skills to teach, and skills to learn.
-2. **Discover skills and students** — Search profiles and filter by relevant skills or categories.
-3. **Find a learning partner** — Use skill compatibility and learning goals to identify potential matches.
-4. **Connect and communicate** — Send a connection request and discuss learning objectives after it is accepted.
-5. **Arrange a learning session** — Coordinate availability and book an online or offline session.
-6. **Learn and practise** — Exchange explanations, resources, exercises, and assignments.
-7. **Review and track progress** — Share feedback, submit practical work, and update learning progress.
-8. **Get learning assistance** — Use recommendations and AI-generated roadmaps to support further learning.
+-   Student registration and login.
+-   Secure password hashing using bcrypt.
+-   JWT-based authentication.
+-   Protected routes and session validation.
+-   Logout with token invalidation.
 
-## Features
+### Profile Management
 
-Features are grouped by their intended level of functionality. Their implementation status should be updated as development progresses.
+-   Create and update student profiles.
+-   Add college and department information.
+-   Write personal biographies.
+-   Add profile picture URLs.
+-   View other students' public profiles.
 
-### Core Features
+### Skill Management
 
-- **Student authentication:** Registration and login with personalised student profiles.
-- **Skill profiles:** Maintain skills a student can teach and skills they want to learn.
-- **Profile discovery:** Explore student profiles and interests.
-- **Search and filtering:** Find potential learning partners by skill and relevant criteria.
-- **Connection management:** Send, accept, and reject connection requests.
-- **Messaging:** Communicate with connected students.
+-   Add skills to personal profiles.
+-   Specify whether a skill is offered for teaching or desired for
+    learning.
+-   Define proficiency levels: Beginner, Intermediate, and Advanced.
+-   Prevent duplicate skill assignments.
+-   Search and discover available skills.
 
-### Advanced Features
+### Student Discovery
 
-- **Skill-based matching:** Identify students with compatible teaching and learning requirements.
-- **Availability management:** Define available days and time slots.
-- **Session management:** Schedule, book, reschedule, and cancel learning sessions.
-- **Reviews and ratings:** Provide feedback after completed sessions.
-- **Learning progress:** Track development in selected skills.
-- **Notifications:** Receive updates about connections and learning sessions.
-- **Community learning groups:** Learn collaboratively with multiple students.
+-   Discover registered students.
+-   Search by name.
+-   Filter by college and department.
+-   Filter by skills, skill type, and proficiency.
+-   Pagination support.
 
-### AI-Assisted Features
+### Connection Management
 
-- **AI skill matching:** Recommend potential partners using skills, interests, goals, and proficiency.
-- **Personalised recommendations:** Suggest relevant skills and learning partners.
-- **AI learning roadmaps:** Generate structured learning paths based on a learner's current level and goals.
-- **Reputation scoring:** Assess contributions using session activity, reviews, and learning participation.
-- **Smart session recommendations:** Suggest suitable timings using participant availability.
+-   Send connection requests.
+-   Accept or reject incoming requests.
+-   View incoming and outgoing requests.
+-   Discover connected students.
+-   Remove existing connections.
+-   Prevent duplicate and invalid connection requests.
 
-### Skill Verification
+### Real-Time Messaging
 
-Students should be able to support their skill profiles with evidence such as project submissions, practical assessments, demonstrations, and peer endorsements. The intention is to make skill claims more transparent and help students choose suitable learning partners.
+-   Real-time communication using Socket.IO.
+-   JWT-authenticated socket connections.
+-   Private user-specific socket rooms.
+-   Persistent message storage in PostgreSQL.
+-   Conversation history retrieval.
+-   Read receipts and unread message counts.
+-   Restrict messaging to accepted connections.
 
-## Technology Stack
+### Learning and Skill Verification
 
-| Layer | Technology |
-|---|---|
-| Frontend | React.js, TypeScript |
-| UI and styling | Tailwind CSS |
-| Backend | Node.js, Express.js, TypeScript |
-| Database | PostgreSQL |
-| ORM | Prisma |
-| Authentication | JWT, bcrypt |
-| Real-time communication | Socket.IO |
-| AI integration | Gemini API |
-| Semantic skill matching | Embeddings, pgvector |
-| API testing | Postman |
-| Version control | Git and GitHub |
-| Planned deployment | Vercel, Render or Railway |
+Planned capabilities include: - Practical skill assessments. -
+Project-based verification. - Peer endorsements. - Learning progress
+tracking.
 
-The application is intended to use a modular architecture. This allows features to be developed, tested, and maintained in separate modules while remaining part of one application.
+## 4. Technology Stack
 
-## System Architecture
+  Technology     Purpose
+  -------------- -------------------------
+  Node.js        JavaScript runtime
+  Express.js     Backend framework
+  TypeScript     Type-safe development
+  PostgreSQL     Relational database
+  Prisma ORM     Database operations
+  JWT            Authentication
+  bcrypt         Password hashing
+  Socket.IO      Real-time communication
+  Zod            Request validation
+  Postman        API testing
+  Git & GitHub   Version control
 
-The backend is planned around the following request flow:
+## 5. Project Architecture
 
-```text
-Client (React)
-     |
-     | HTTP / WebSocket
-     v
-Express API
-     |
-     +---- Routes
-     |       |
-     |       v
-     |    Controllers
-     |       |
-     |       v
-     |    Services (business logic)
-     |       |
-     |       v
-     |    Prisma ORM
-     |       |
-     |       v
-     |    PostgreSQL
-     |
-     +---- Middleware (authentication, validation, error handling)
-     |
-     +---- Socket.IO (real-time communication)
-     |
-     +---- Gemini API (AI-assisted functionality)
-```
+The backend follows a modular MVC-inspired architecture with separate
+responsibilities for routes, controllers, services, middleware, and
+validators.
 
-### Main Domain Modules
-
-The domain model is organised around these areas:
-
-1. **User and Skill Management** — users, skills, and user-skill relationships.
-2. **Connections and Messaging** — connection requests and messages.
-3. **Learning Sessions and Scheduling** — availability, sessions, participants, and reviews.
-4. **Learning Progress and Verification** — progress records, skill verification, assignments, and submissions.
-5. **AI Matching and Recommendations** — skill matches, learning roadmaps, and recommendations.
-6. **Community Groups and Notifications** — learning groups, group membership, and notifications.
-
-The exact models, fields, relationships, and API contracts should be maintained alongside the implementation as the design evolves.
-
-## Repository Structure
-
-The repository is intended to use a single-repository (monorepo-style) layout:
-
-```text
-skillmesh/
-├── frontend/
-│   ├── src/
-│   │   ├── components/
-│   │   ├── pages/
-│   │   ├── features/
-│   │   ├── hooks/
-│   │   ├── services/
-│   │   └── types/
-│   └── package.json
+``` text
+SkillSwap/
 │
 ├── backend/
+│   ├── prisma/
+│   │   ├── schema.prisma
+│   │   └── seed.ts
+│   │
 │   ├── src/
 │   │   ├── config/
-│   │   ├── modules/
-│   │   │   ├── auth/
-│   │   │   ├── users/
-│   │   │   ├── skills/
-│   │   │   ├── matching/
-│   │   │   ├── connections/
-│   │   │   ├── messaging/
-│   │   │   ├── sessions/
-│   │   │   ├── reviews/
-│   │   │   ├── learning/
-│   │   │   ├── verification/
-│   │   │   ├── communities/
-│   │   │   └── notifications/
+│   │   │   └── database.ts
+│   │   ├── controllers/
+│   │   ├── services/
+│   │   ├── routes/
 │   │   ├── middleware/
-│   │   ├── sockets/
-│   │   ├── utils/
+│   │   ├── validators/
+│   │   ├── socket/
+│   │   │   ├── socket.middleware.ts
+│   │   │   └── message.handler.ts
 │   │   └── server.ts
-│   ├── prisma/
-│   │   └── schema.prisma
-│   └── package.json
+│   │
+│   ├── .env
+│   ├── .gitignore
+│   ├── package.json
+│   └── tsconfig.json
 │
-├── docs/
-│   ├── class-diagram/
-│   ├── api-contracts/
-│   └── project-notes/
-│
-├── .gitignore
 └── README.md
 ```
 
-This is a proposed structure; folders can be added as the corresponding features are implemented.
+## 6. Backend Modules
 
-## Getting Started
+  Module             Main Responsibilities
+  ------------------ -------------------------------------
+  Authentication     Registration, login, JWT and logout
+  User Management    Profiles and student discovery
+  Skill Management   Teaching and learning preferences
+  Connections        Student connection requests
+  Messaging          Real-time communication and history
+  Read Tracking      Read receipts and unread counts
+
+## 7. API Overview
+
+Base URL:
+
+``` text
+http://localhost:5000/api
+```
+
+### Authentication
+
+  Method   Endpoint           Description
+  -------- ------------------ ------------------------
+  POST     `/auth/register`   Register student
+  POST     `/auth/login`      Login student
+  GET      `/auth/me`         Get authenticated user
+  POST     `/auth/logout`     Logout
+
+### Skills
+
+  Method   Endpoint                 Description
+  -------- ------------------------ ---------------------
+  POST     `/skills`                Add a skill
+  GET      `/skills/my-skills`      Get personal skills
+  GET      `/skills/discover`       Discover skills
+  DELETE   `/skills/:userSkillId`   Remove a skill
+
+### Users and Profiles
+
+  Method   Endpoint                   Description
+  -------- -------------------------- ---------------------
+  GET      `/users`                   Discover students
+  PATCH    `/users/profile`           Update own profile
+  GET      `/users/profile/:userId`   View public profile
+
+### Connections
+
+  Method   Endpoint                              Description
+  -------- ------------------------------------- -------------------------
+  POST     `/connections/:receiverId`            Send connection request
+  GET      `/connections/incoming`               Incoming requests
+  GET      `/connections/outgoing`               Outgoing requests
+  PATCH    `/connections/:connectionId/accept`   Accept request
+  PATCH    `/connections/:connectionId/reject`   Reject request
+  GET      `/connections/connected`              Get connected students
+  DELETE   `/connections/:connectionId`          Remove connection
+
+### Messaging
+
+  Method   Endpoint                   Description
+  -------- -------------------------- ---------------------------
+  GET      `/messages/:userId`        Fetch conversation
+  PATCH    `/messages/:userId/read`   Mark messages as read
+  GET      `/messages/unread`         Get unread message counts
+
+Protected endpoints require a JWT Bearer Token:
+
+``` http
+Authorization: Bearer YOUR_JWT_TOKEN
+```
+
+## 8. Real-Time Messaging Events
+
+SkillSwap uses Socket.IO for real-time communication.
+
+### Client-to-Server Events
+
+  Event            Purpose
+  ---------------- --------------------------------
+  `send_message`   Send a new message
+  `mark_as_read`   Mark received messages as read
+
+### Server-to-Client Events
+
+  Event            Purpose
+  ---------------- -----------------------
+  `new_message`    Receive a new message
+  `message_read`   Receive read receipt
+
+Messages are persisted in PostgreSQL before being emitted to connected
+users.
+
+## 9. Database Design
+
+The current database includes the following core models:
+
+-   **User:** Student account and profile information.
+-   **Skill:** Available skills and their categories.
+-   **UserSkill:** Relationship between students and skills.
+-   **Connection:** Student connection requests and relationships.
+-   **Message:** Persistent one-to-one messages.
+
+Prisma manages database relationships, migrations, indexes, and
+constraints.
+
+Additional models for learning sessions, reviews, verification,
+recommendations, and community groups are planned.
+
+## 10. Installation and Setup
 
 ### Prerequisites
 
-Install the following tools before setting up the project:
+Install the following:
 
-- [Node.js](https://nodejs.org/) (LTS version recommended)
-- npm (included with Node.js)
-- [Git](https://git-scm.com/)
-- [PostgreSQL](https://www.postgresql.org/download/)
-- [Visual Studio Code](https://code.visualstudio.com/) or another code editor
+-   Node.js
+-   npm
+-   PostgreSQL
+-   Git
 
-You should also have access to a PostgreSQL database for local development.
+### Clone the Repository
 
-### 1. Clone the repository
-
-```bash
-git clone https://github.com/<your-github-username>/skillmesh.git
-cd skillmesh
+``` bash
+git clone YOUR_REPOSITORY_URL
+cd SkillSwap/backend
 ```
 
-Replace `<your-github-username>` with the GitHub account or organisation that owns the repository.
+### Install Dependencies
 
-### 2. Set up the backend
-
-```bash
-cd backend
+``` bash
 npm install
 ```
 
-Create a `.env` file in the `backend/` directory. Add the required environment variables as described in [Environment Variables](#environment-variables).
+### Environment Variables
 
-> Backend scripts and Prisma commands will be documented here once the initial backend configuration and `package.json` scripts have been committed. Do not assume the project is runnable until those files are present.
+Create a `.env` file in the backend root directory:
 
-### 3. Set up the frontend
-
-Open a second terminal:
-
-```bash
-cd frontend
-npm install
-```
-
-Frontend run and build commands will be added after the frontend application has been scaffolded and its scripts are defined.
-
-## Environment Variables
-
-Keep credentials and API keys in local environment files. Never commit `.env` files or paste secrets into issues, pull requests, or chat messages.
-
-A future backend `.env` file is expected to contain variables similar to:
-
-```env
-# Application
+``` env
 PORT=5000
-NODE_ENV=development
 
-# PostgreSQL
-DATABASE_URL="postgresql://<db_user>:<db_password>@localhost:5432/skillmesh_dev"
+DATABASE_URL="postgresql://USERNAME:PASSWORD@localhost:5432/skillswap?schema=public"
 
-# Authentication
-JWT_SECRET="<generate-a-long-random-secret>"
-
-# AI integration
-GEMINI_API_KEY="<your-gemini-api-key>"
+JWT_SECRET=your_secure_secret
+JWT_EXPIRES_IN=7d
 ```
 
-These names are proposed placeholders. The actual variable names must match the backend configuration. Add `.env` to `.gitignore` and commit a `.env.example` containing placeholders only.
+Replace the database username and password with your PostgreSQL
+credentials. URL-encode special characters in the database password when
+required.
 
-## Development Workflow
+**Never commit your `.env` file to GitHub.**
 
-To keep frontend and backend development coordinated, each feature should follow this workflow:
+### Set Up the Database
 
-1. **Discuss the feature** — Agree on its behaviour and acceptance criteria.
-2. **Define the API contract** — Document the endpoint, method, authentication requirement, request body, response, and possible errors.
-3. **Develop in parallel** — Backend and frontend members can work independently using the agreed contract and mock data where needed.
-4. **Test the API** — Verify backend behaviour with Postman.
-5. **Integrate** — Connect the frontend to the tested API.
-6. **Review and test** — Check success cases, validation failures, permissions, and edge cases.
-7. **Merge** — Submit a pull request and merge after review.
+Generate Prisma Client:
 
-### Suggested Branch Naming
-
-```text
-main
-develop
-feature/auth-registration
-feature/skill-profiles
-feature/skill-matching
-fix/login-validation
+``` bash
+npx prisma generate
 ```
 
-Use descriptive commit messages, for example:
+Run database migrations:
 
-```text
-feat(auth): add student registration endpoint
-fix(skills): validate duplicate user skills
-docs(api): document connection endpoints
+``` bash
+npx prisma migrate dev
 ```
 
-## Contributing
+### Running the Project
 
-Contributions from the project team are welcome.
+Start the development server:
 
-Before starting work:
+``` bash
+npm run dev
+```
 
-- Check the existing issues and project board.
-- Coordinate changes with the team.
-- Follow the agreed API contracts and folder structure.
-- Avoid committing secrets, generated build files, or local environment files.
-- Test your changes before opening a pull request.
-- Explain what changed and how it was tested in the pull request description.
+The backend server runs at:
 
-## Project Scope and Future Work
+``` text
+http://localhost:5000
+```
 
-Potential extensions include:
+Build the project:
 
-- Collaborative coding environments and virtual whiteboards.
-- Inter-college learning communities.
-- A skill-credit system for non-reciprocal exchanges.
-- Advanced learning analytics.
+``` bash
+npm run build
+```
 
-These are future possibilities, not claims about currently implemented functionality.
+## 11. Project Roadmap
 
----
+### Implemented Backend Foundations
 
-## Project Identity
+-   Authentication and authorization.
+-   Profile management.
+-   Skill management.
+-   Student discovery.
+-   Connection management.
+-   Socket.IO integration.
+-   Real-time message handling.
+-   Conversation history.
+-   Read receipts.
+-   Unread message tracking.
 
-**Product:** SkillMesh  
-**Academic problem statement:** SkillSwap: The Alliance of Olympus  
+### Upcoming Development
+
+-   Frontend integration using React and TypeScript.
+-   Learning session scheduling.
+-   Student availability management.
+-   Reviews and ratings.
+-   Learning progress tracking.
+-   Skill verification and practical assessments.
+-   AI-powered student matching.
+-   Personalized learning roadmaps.
+-   Community groups.
+-   Notifications.
+
+## 12. Future Scope
+
+SkillSwap aims to evolve into an intelligent peer-learning ecosystem.
+
+Potential enhancements include:
+
+-   AI-based matching of students based on complementary skills.
+-   Personalized learning recommendations.
+-   Skill credibility and verification mechanisms.
+-   Smart learning roadmaps.
+-   Community-driven collaborative learning.
+-   Reputation and contribution scoring.
+
+## 13. Contributors
+
+Developed as a collaborative academic project by a team of four
+students.
+
+**Project:** SkillSwap: The Alliance of Olympus
+
 **Tagline:** Connect Skills. Exchange Knowledge. Grow Together.
 
----
+------------------------------------------------------------------------
 
-*Built to encourage a culture where everyone has something to teach and something new to learn.*
+*Built with the vision of making students both learners and teachers in
+a collaborative learning community.*
