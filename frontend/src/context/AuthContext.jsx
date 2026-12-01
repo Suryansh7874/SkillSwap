@@ -38,14 +38,22 @@ export const AuthProvider = ({ children }) => {
     verifySession();
   }, []);
 
-  // Register and automatically start an authenticated session
-  const register = async ({ name, email, password, college, department }) => {
+  // Register
+  const register = async ({
+    name,
+    email,
+    password,
+    college,
+    department,
+  }) => {
     const payload = {
       name: name.trim(),
       email: email.trim().toLowerCase(),
       password,
       ...(college?.trim() ? { college: college.trim() } : {}),
-      ...(department?.trim() ? { department: department.trim() } : {}),
+      ...(department?.trim()
+        ? { department: department.trim() }
+        : {}),
     };
 
     await api.post("/api/auth/register", payload);
@@ -88,12 +96,24 @@ export const AuthProvider = ({ children }) => {
     }));
   };
 
+  // RBAC: Identify the current user's role
+  const role = user?.role?.toUpperCase();
+
+  const isAdmin = role === "ADMIN";
+  const isStudent = role === "STUDENT";
+
   return (
     <AuthContext.Provider
       value={{
         user,
+        role,
         loading,
         isAuthenticated: Boolean(user),
+
+        // Role-based access
+        isAdmin,
+        isStudent,
+
         register,
         login,
         logout,

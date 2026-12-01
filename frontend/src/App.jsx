@@ -8,13 +8,17 @@ import {
   Routes,
   useNavigate,
 } from "react-router-dom";
+
 import "./App.css";
+
 import Atmosphere from "./components/Atmosphere";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { ThemeProvider, useTheme } from "./context/ThemeContext";
+
 import Login from "./pages/Login";
 import Register from "./pages/Register";
 import Dashboard from "./pages/Dashboard";
+import AdminDashboard from "./pages/AdminDashboard";
 
 const features = [
   {
@@ -76,10 +80,25 @@ const categories = [
   { icon: "🚀", name: "Business", desc: "Marketing, startups, leadership" },
 ];
 
+function getDashboardPath(user) {
+  const role = user?.role?.toUpperCase();
+
+  if (role === "ADMIN") return "/admin";
+  if (role === "STUDENT") return "/dashboard";
+
+  return "/";
+}
+
+// ========================================
+// HOME PAGE
+// ========================================
+
 function HomePage() {
   const { isDark, toggleTheme } = useTheme();
   const { user, isAuthenticated, logout } = useAuth();
+
   const navigate = useNavigate();
+
   const [active, setActive] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -98,6 +117,7 @@ function HomePage() {
     document.getElementById(id)?.scrollIntoView({
       behavior: "smooth",
     });
+
     setMenuOpen(false);
   };
 
@@ -105,9 +125,17 @@ function HomePage() {
     setActive((index + features.length) % features.length);
   };
 
+  const openDashboard = () => {
+    navigate(getDashboardPath(user));
+  };
+
+  const handleLogout = async () => {
+    await logout();
+    navigate("/");
+  };
+
   return (
     <main className={isDark ? "app dark" : "app"}>
-      {/* ATMOSPHERE */}
       <Atmosphere />
 
       {/* ANNOUNCEMENT */}
@@ -137,6 +165,7 @@ function HomePage() {
           <button onClick={() => scrollTo("features")}>Our universe</button>
           <button onClick={() => scrollTo("explore")}>Explore skills</button>
           <button onClick={() => scrollTo("how")}>The journey</button>
+
           {!isAuthenticated && (
             <Link
               to="/login"
@@ -157,12 +186,14 @@ function HomePage() {
           >
             {isDark ? "☀" : "☾"}
           </button>
+
           {isAuthenticated ? (
             <>
               <span className="nav-user-pill" title={user?.email}>
                 {user?.name?.split(" ")[0] || "Learner"}
               </span>
-              <button className="login-button" onClick={logout}>
+
+              <button className="login-button" onClick={handleLogout}>
                 Log out
               </button>
             </>
@@ -171,11 +202,12 @@ function HomePage() {
               Log in
             </Link>
           )}
-          <button
-            className="nav-cta"
-            onClick={() => (isAuthenticated ? scrollTo("explore") : navigate("/register"))}
-          >
-            {isAuthenticated ? "Explore skills" : "Join the journey"} <span>↗</span>
+
+          <button className="nav-cta" onClick={() =>
+            isAuthenticated ? openDashboard() : navigate("/register")
+          }>
+            {isAuthenticated ? "Open dashboard" : "Join the journey"}{" "}
+            <span>↗</span>
           </button>
         </div>
       </nav>
@@ -206,10 +238,19 @@ function HomePage() {
           </p>
 
           <div className="hero-buttons">
-            <button className="primary-button" onClick={() => scrollTo("join")}>
+            <button
+              className="primary-button"
+              onClick={() =>
+                isAuthenticated ? openDashboard() : navigate("/register")
+              }
+            >
               Find your learning partner <span>↗</span>
             </button>
-            <button className="secondary-button" onClick={() => scrollTo("how")}>
+
+            <button
+              className="secondary-button"
+              onClick={() => scrollTo("how")}
+            >
               Discover the idea <span>↓</span>
             </button>
           </div>
@@ -230,7 +271,9 @@ function HomePage() {
             <div className="center-glow" />
             <span className="center-symbol">⇄</span>
             <span className="center-label">SKILL</span>
-            <span className="center-label center-label-two">EXCHANGE</span>
+            <span className="center-label center-label-two">
+              EXCHANGE
+            </span>
           </div>
 
           <div className="floating-person person-one">
@@ -267,8 +310,12 @@ function HomePage() {
       {/* MANIFESTO */}
       <section className="manifesto">
         <span className="manifesto-symbol">✳</span>
+
         <div>
-          <div className="section-kicker">A DIFFERENT KIND OF CLASSROOM</div>
+          <div className="section-kicker">
+            A DIFFERENT KIND OF CLASSROOM
+          </div>
+
           <h2>
             The world doesn't need more people
             <br />
@@ -277,6 +324,7 @@ function HomePage() {
             It needs more people <span>sharing it.</span>
           </h2>
         </div>
+
         <span className="manifesto-decoration">✦</span>
       </section>
 
@@ -284,7 +332,10 @@ function HomePage() {
       <section className="features-section" id="features">
         <div className="section-heading">
           <div>
-            <div className="section-kicker">EXPLORE THE SKILLSWAP UNIVERSE</div>
+            <div className="section-kicker">
+              EXPLORE THE SKILLSWAP UNIVERSE
+            </div>
+
             <h2>
               Four ideas.
               <br />
@@ -299,6 +350,7 @@ function HomePage() {
             >
               ←
             </button>
+
             <button
               onClick={() => changeSlide(active + 1)}
               aria-label="Next feature"
@@ -314,7 +366,9 @@ function HomePage() {
           onMouseLeave={() => setPaused(false)}
           onFocus={() => setPaused(true)}
           onBlur={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget)) setPaused(false);
+            if (!e.currentTarget.contains(e.relatedTarget)) {
+              setPaused(false);
+            }
           }}
         >
           <div className="feature-side">
@@ -323,7 +377,9 @@ function HomePage() {
             {features.map((feature, i) => (
               <button
                 key={feature.id}
-                className={active === i ? "feature-tab active" : "feature-tab"}
+                className={
+                  active === i ? "feature-tab active" : "feature-tab"
+                }
                 onClick={() => changeSlide(i)}
               >
                 <span className="tab-number">{feature.id}</span>
@@ -334,11 +390,14 @@ function HomePage() {
 
             <div className="slide-progress">
               <span>EXPLORE FEATURES</span>
+
               <div className="slide-progress-track">
                 <div
                   className="slide-progress-fill"
                   key={active}
-                  style={{ width: `${((active + 1) / features.length) * 100}%` }}
+                  style={{
+                    width: `${((active + 1) / features.length) * 100}%`,
+                  }}
                 />
               </div>
             </div>
@@ -372,7 +431,9 @@ function HomePage() {
                   <span className="coin-float coin-a">✦</span>
                   <span className="coin-float coin-b">🪙</span>
                   <span className="coin-float coin-c">+</span>
-                  <div className="art-caption">KNOWLEDGE HAS VALUE</div>
+                  <div className="art-caption">
+                    KNOWLEDGE HAS VALUE
+                  </div>
                 </div>
               )}
 
@@ -380,22 +441,30 @@ function HomePage() {
                 <div className="room-art">
                   <div className="room-window">
                     <div className="room-topbar">
-                      <i /><i /><i />
+                      <i />
+                      <i />
+                      <i />
                       <span>LEARNING ROOM</span>
                     </div>
+
                     <div className="room-people">
                       <span>👩🏻‍💻</span>
                       <span>👨🏽‍🎨</span>
                     </div>
+
                     <div className="room-chat">
                       <span>Let's figure this out!</span>
                       <span>Absolutely ✨</span>
                     </div>
+
                     <div className="room-task">
                       <span>✓</span> Learning goals
                     </div>
                   </div>
-                  <div className="art-caption">IDEAS COME TOGETHER</div>
+
+                  <div className="art-caption">
+                    IDEAS COME TOGETHER
+                  </div>
                 </div>
               )}
 
@@ -406,17 +475,24 @@ function HomePage() {
                     <strong>TRUST</strong>
                     <small>BUILT THROUGH ACTION</small>
                   </div>
+
                   <span className="trust-badge badge-a">🏆</span>
                   <span className="trust-badge badge-b">✓</span>
                   <span className="trust-badge badge-c">✧</span>
-                  <div className="art-caption">LET YOUR WORK SPEAK</div>
+
+                  <div className="art-caption">
+                    LET YOUR WORK SPEAK
+                  </div>
                 </div>
               )}
             </div>
 
             <div className="feature-copy">
               <div className="feature-copy-top">
-                <span className="feature-icon">{features[active].icon}</span>
+                <span className="feature-icon">
+                  {features[active].icon}
+                </span>
+
                 <span>{features[active].eyebrow}</span>
               </div>
 
@@ -446,6 +522,7 @@ function HomePage() {
                     />
                   ))}
                 </div>
+
                 <span>{features[active].id} / 04</span>
               </div>
             </div>
@@ -457,12 +534,16 @@ function HomePage() {
       <section className="how-section" id="how">
         <div className="how-heading">
           <div className="section-kicker">SIMPLE AS IT SHOULD BE</div>
+
           <h2>
             A little sharing.
             <br />
             <span>A lot of growing.</span>
           </h2>
-          <p>Your journey starts with something you already know.</p>
+
+          <p>
+            Your journey starts with something you already know.
+          </p>
         </div>
 
         <div className="journey-line">
@@ -470,7 +551,9 @@ function HomePage() {
             <span className="journey-number">01</span>
             <div className="journey-illustration">🧑🏻‍💻</div>
             <h3>Bring your knowledge</h3>
-            <p>Show the world what you can teach and what you want to discover.</p>
+            <p>
+              Show the world what you can teach and what you want to discover.
+            </p>
             <span className="journey-arrow">→</span>
           </div>
 
@@ -478,7 +561,9 @@ function HomePage() {
             <span className="journey-number">02</span>
             <div className="journey-illustration">🤝</div>
             <h3>Find your connection</h3>
-            <p>Meet learners whose knowledge complements your own.</p>
+            <p>
+              Meet learners whose knowledge complements your own.
+            </p>
             <span className="journey-arrow">→</span>
           </div>
 
@@ -486,7 +571,9 @@ function HomePage() {
             <span className="journey-number">03</span>
             <div className="journey-illustration">🚀</div>
             <h3>Exchange and evolve</h3>
-            <p>Teach, learn, earn SkillCoins and keep growing together.</p>
+            <p>
+              Teach, learn, earn SkillCoins and keep growing together.
+            </p>
           </div>
         </div>
       </section>
@@ -495,13 +582,17 @@ function HomePage() {
       <section className="explore-section" id="explore">
         <div className="section-heading">
           <div>
-            <div className="section-kicker">THERE'S ALWAYS SOMETHING NEW</div>
+            <div className="section-kicker">
+              THERE'S ALWAYS SOMETHING NEW
+            </div>
+
             <h2>
               What sparks
               <br />
               <span>your curiosity?</span>
             </h2>
           </div>
+
           <p>
             Your next favourite skill might be something
             you haven't even thought about yet.
@@ -514,6 +605,7 @@ function HomePage() {
               <div className={`category-icon category-${i}`}>
                 {category.icon}
               </div>
+
               <h3>{category.name}</h3>
               <p>{category.desc}</p>
               <span className="category-arrow">↗</span>
@@ -527,28 +619,46 @@ function HomePage() {
         <div className="community-visual">
           <div className="community-orbit orbit-a" />
           <div className="community-orbit orbit-b" />
+
           <div className="community-person community-a">👩🏻‍🎓</div>
           <div className="community-person community-b">👨🏽‍💻</div>
           <div className="community-person community-c">👩🏾‍🎨</div>
           <div className="community-person community-d">👨🏻‍🎓</div>
-          <div className="community-chat chat-a">Let's build something! ✨</div>
-          <div className="community-chat chat-b">I can teach you that!</div>
+
+          <div className="community-chat chat-a">
+            Let's build something! ✨
+          </div>
+
+          <div className="community-chat chat-b">
+            I can teach you that!
+          </div>
+
           <span className="community-spark">✳</span>
         </div>
 
         <div className="community-copy">
-          <div className="section-kicker">NOT JUST A PLATFORM. A COMMUNITY.</div>
+          <div className="section-kicker">
+            NOT JUST A PLATFORM. A COMMUNITY.
+          </div>
+
           <h2>
             Different minds.
             <br />
             <span>Shared possibilities.</span>
           </h2>
+
           <p>
             Imagine a place where a beginner can teach a pro something
             new, where a designer learns from a coder, and where
             everyone has something worth sharing.
           </p>
-          <button className="primary-button" onClick={() => scrollTo("join")}>
+
+          <button
+            className="primary-button"
+            onClick={() =>
+              isAuthenticated ? openDashboard() : navigate("/register")
+            }
+          >
             Be part of the change ↗
           </button>
         </div>
@@ -559,8 +669,12 @@ function HomePage() {
         <div className="join-stars">✦ ✧ ✳ ✦</div>
         <div className="join-decoration decoration-one">🪙</div>
         <div className="join-decoration decoration-two">✳</div>
+
         <div className="join-content">
-          <span className="join-label">THE NEXT GREAT THING YOU LEARN STARTS HERE</span>
+          <span className="join-label">
+            THE NEXT GREAT THING YOU LEARN STARTS HERE
+          </span>
+
           <h2>
             Don't let your
             <br />
@@ -568,10 +682,16 @@ function HomePage() {
             <br />
             <span>with you.</span>
           </h2>
-          <p>Share what you know. Discover what you don't. Grow without limits.</p>
+
+          <p>
+            Share what you know. Discover what you don't. Grow without limits.
+          </p>
+
           <button
             className="join-button"
-            onClick={() => (isAuthenticated ? scrollTo("explore") : navigate("/register"))}
+            onClick={() =>
+              isAuthenticated ? openDashboard() : navigate("/register")
+            }
           >
             Start your SkillSwap journey <span>↗</span>
           </button>
@@ -586,7 +706,10 @@ function HomePage() {
               <span className="brand-icon">S</span>
               Skill<span>Swap</span><span className="brand-dot">.</span>
             </div>
-            <p>Knowledge is not meant to be kept. It's meant to be shared.</p>
+
+            <p>
+              Knowledge is not meant to be kept. It's meant to be shared.
+            </p>
           </div>
 
           <div className="footer-note">
@@ -597,15 +720,22 @@ function HomePage() {
         <div className="footer-bottom">
           <span>© 2026 SkillSwap.</span>
           <span>KEEP LEARNING. KEEP SHARING.</span>
-          <button onClick={() => scrollTo("home")}>Back to the top ↑</button>
+
+          <button onClick={() => scrollTo("home")}>
+            Back to the top ↑
+          </button>
         </div>
       </footer>
     </main>
   );
 }
 
-function ProtectedRoute({ children }) {
-  const { isAuthenticated, loading } = useAuth();
+// ========================================
+// ROLE-BASED PROTECTED ROUTE
+// ========================================
+
+function ProtectedRoute({ children, allowedRole }) {
+  const { user, isAuthenticated, loading } = useAuth();
 
   if (loading) {
     return (
@@ -615,10 +745,52 @@ function ProtectedRoute({ children }) {
     );
   }
 
-  return isAuthenticated
-    ? children
-    : <Navigate to="/login" replace />;
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace />;
+  }
+
+  const userRole = user?.role?.toUpperCase();
+
+  if (userRole !== allowedRole) {
+    if (userRole === "ADMIN") {
+      return <Navigate to="/admin" replace />;
+    }
+
+    if (userRole === "STUDENT") {
+      return <Navigate to="/dashboard" replace />;
+    }
+
+    return <Navigate to="/" replace />;
+  }
+
+  return children;
 }
+
+// ========================================
+// REDIRECT AUTHENTICATED USERS
+// ========================================
+
+function AuthRedirect({ children }) {
+  const { user, isAuthenticated, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="auth-loading">
+        <p>Preparing your SkillSwap experience...</p>
+      </div>
+    );
+  }
+
+  if (isAuthenticated) {
+    return <Navigate to={getDashboardPath(user)} replace />;
+  }
+
+  return children;
+}
+
+// ========================================
+// APPLICATION ROUTES
+// ========================================
 
 function App() {
   return (
@@ -626,26 +798,59 @@ function App() {
       <AuthProvider>
         <BrowserRouter>
           <Routes>
+            {/* PUBLIC HOME PAGE */}
             <Route path="/" element={<HomePage />} />
 
-            <Route path="/login" element={<Login />} />
+            {/* LOGIN */}
+            <Route
+              path="/login"
+              element={
+                <AuthRedirect>
+                  <Login />
+                </AuthRedirect>
+              }
+            />
 
-            <Route path="/register" element={<Register />} />
+            {/* REGISTER */}
+            <Route
+              path="/register"
+              element={
+                <AuthRedirect>
+                  <Register />
+                </AuthRedirect>
+              }
+            />
 
+            {/* STUDENT DASHBOARD */}
             <Route
               path="/dashboard"
               element={
-                <ProtectedRoute>
+                <ProtectedRoute allowedRole="STUDENT">
                   <Dashboard />
                 </ProtectedRoute>
               }
             />
 
-            <Route path="*" element={<Navigate to="/" replace />} />
+            {/* ADMIN DASHBOARD */}
+            <Route
+              path="/admin"
+              element={
+                <ProtectedRoute allowedRole="ADMIN">
+                  <AdminDashboard />
+                </ProtectedRoute>
+              }
+            />
+
+            {/* FALLBACK */}
+            <Route
+              path="*"
+              element={<Navigate to="/" replace />}
+            />
           </Routes>
         </BrowserRouter>
       </AuthProvider>
     </ThemeProvider>
   );
 }
+
 export default App;
