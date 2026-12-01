@@ -4,7 +4,6 @@ import {
   CalendarDays,
   Clock3,
   Plus,
-  Video,
   BookOpen,
   CheckCircle2,
   X,
@@ -15,53 +14,11 @@ import {
 } from "lucide-react";
 import "./SessionsTab.css";
 
-const INITIAL_SESSIONS = [
-  {
-    id: 1,
-    title: "React Hooks Masterclass",
-    skill: "React Development",
-    partner: "Aarav Sharma",
-    initials: "AS",
-    date: "2026-12-04",
-    time: "10:00",
-    duration: "60",
-    status: "Accepted",
-    type: "Learning",
-  },
-  {
-    id: 2,
-    title: "UI Design Fundamentals",
-    skill: "UI/UX Design",
-    partner: "Priya Verma",
-    initials: "PV",
-    date: "2026-12-06",
-    time: "14:00",
-    duration: "45",
-    status: "Pending",
-    type: "Teaching",
-  },
-  {
-    id: 3,
-    title: "Python Basics",
-    skill: "Python Programming",
-    partner: "Rohan Gupta",
-    initials: "RG",
-    date: "2026-11-25",
-    time: "11:00",
-    duration: "60",
-    status: "Completed",
-    type: "Learning",
-  },
-];
-
-const CONNECTIONS = [
-  "Aarav Sharma",
-  "Priya Verma",
-  "Rohan Gupta",
-];
-
-export default function SessionsTab() {
-  const [sessions, setSessions] = useState(INITIAL_SESSIONS);
+export default function SessionsTab({
+  connections = [],
+  loading = false,
+}) {
+  const [sessions, setSessions] = useState([]);
   const [activeFilter, setActiveFilter] = useState("All");
   const [showForm, setShowForm] = useState(false);
   const [selectedSession, setSelectedSession] = useState(null);
@@ -76,12 +33,26 @@ export default function SessionsTab() {
     type: "Learning",
   });
 
-  const filters = ["All", "Upcoming", "Pending", "Completed"];
+  const filters = [
+    "All",
+    "Upcoming",
+    "Pending",
+    "Completed",
+    "Cancelled",
+  ];
+
+  const today = new Date().toLocaleDateString("en-CA");
 
   const filteredSessions = sessions.filter((session) => {
     if (activeFilter === "All") return true;
-    if (activeFilter === "Upcoming")
-      return ["Accepted", "Pending"].includes(session.status);
+
+    if (activeFilter === "Upcoming") {
+      return (
+        ["Accepted", "Pending"].includes(session.status) &&
+        session.date >= today
+      );
+    }
+
     return session.status === activeFilter;
   });
 
@@ -91,6 +62,7 @@ export default function SessionsTab() {
         session.id === id ? { ...session, status } : session
       )
     );
+
     setSelectedSession(null);
   };
 
@@ -110,6 +82,7 @@ export default function SessionsTab() {
     };
 
     setSessions((previous) => [newSession, ...previous]);
+
     setForm({
       title: "",
       skill: "",
@@ -119,29 +92,32 @@ export default function SessionsTab() {
       duration: "60",
       type: "Learning",
     });
+
     setShowForm(false);
     setActiveFilter("All");
   };
 
-  const formatDate = (date) =>
-    new Date(`${date}T00:00:00`).toLocaleDateString("en-IN", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
+ const formatDate = (date) => {
+  if (!date) return "";
+
+  const [year, month, day] = date.split("-");
+
+  return `${day}/${month}/${year}`;
+};
 
   const formatTime = (time) => {
     if (!time) return "";
+
     const [hours, minutes] = time.split(":");
     const date = new Date();
+
     date.setHours(Number(hours), Number(minutes));
+
     return date.toLocaleTimeString("en-IN", {
       hour: "numeric",
       minute: "2-digit",
     });
   };
-
-  const today = new Date().toLocaleDateString("en-CA");
 
   const upcomingCount = sessions.filter(
     (session) =>
@@ -155,22 +131,35 @@ export default function SessionsTab() {
 
   return (
     <div className="sessions-page">
+      {/* HEADER */}
       <div className="sessions-heading">
         <div>
-          <span className="sessions-eyebrow">LEARN TOGETHER, GROW TOGETHER</span>
+          <span className="sessions-eyebrow">
+            LEARN TOGETHER, GROW TOGETHER
+          </span>
           <h1>Learning Sessions</h1>
-          <p>Plan your learning journey and manage your sessions.</p>
+          <p>
+            Plan your learning journey and manage your sessions.
+          </p>
         </div>
 
         <button
+          type="button"
           className="sessions-create-btn"
           onClick={() => setShowForm(true)}
+          disabled={loading || connections.length === 0}
+          title={
+            connections.length === 0
+              ? "Connect with students before scheduling"
+              : "Schedule a learning session"
+          }
         >
           <Plus size={18} />
           Schedule Session
         </button>
       </div>
 
+      {/* STATS */}
       <div className="sessions-stats">
         <div className="sessions-stat-card">
           <div className="sessions-stat-icon orange">
@@ -203,18 +192,23 @@ export default function SessionsTab() {
         </div>
       </div>
 
+      {/* SESSIONS SECTION */}
       <div className="sessions-section">
         <div className="sessions-section-heading">
           <div>
             <h2>Your Sessions</h2>
-            <p>Keep track of your teaching and learning activities.</p>
+            <p>
+              Keep track of your teaching and learning activities.
+            </p>
           </div>
           <CalendarCheck size={23} />
         </div>
 
+        {/* FILTERS */}
         <div className="sessions-filters">
           {filters.map((filter) => (
             <button
+              type="button"
               key={filter}
               className={activeFilter === filter ? "active" : ""}
               onClick={() => setActiveFilter(filter)}
@@ -224,6 +218,7 @@ export default function SessionsTab() {
           ))}
         </div>
 
+        {/* SESSION CARDS */}
         <div className="sessions-grid">
           {filteredSessions.map((session) => (
             <article className="session-card" key={session.id}>
@@ -233,7 +228,10 @@ export default function SessionsTab() {
                 >
                   {session.status}
                 </span>
-                <span className="session-type">{session.type}</span>
+
+                <span className="session-type">
+                  {session.type}
+                </span>
               </div>
 
               <div className="session-card-icon">
@@ -244,7 +242,10 @@ export default function SessionsTab() {
               <p className="session-skill">{session.skill}</p>
 
               <div className="session-partner">
-                <div className="session-avatar">{session.initials}</div>
+                <div className="session-avatar">
+                  {session.initials}
+                </div>
+
                 <div>
                   <span>Learning partner</span>
                   <strong>{session.partner}</strong>
@@ -256,6 +257,7 @@ export default function SessionsTab() {
                   <CalendarDays size={16} />
                   {formatDate(session.date)}
                 </div>
+
                 <div>
                   <Clock3 size={16} />
                   {formatTime(session.time)} · {session.duration} min
@@ -263,6 +265,7 @@ export default function SessionsTab() {
               </div>
 
               <button
+                type="button"
                 className="session-details-btn"
                 onClick={() => setSelectedSession(session)}
               >
@@ -272,26 +275,57 @@ export default function SessionsTab() {
           ))}
         </div>
 
+        {/* EMPTY STATE */}
         {filteredSessions.length === 0 && (
           <div className="sessions-empty">
             <CalendarDays size={36} />
-            <h3>No sessions found</h3>
-            <p>Try another filter or schedule a new learning session.</p>
-            <button onClick={() => setShowForm(true)}>
-              Schedule your first session
+
+            <h3>
+              {sessions.length === 0
+                ? "No sessions yet"
+                : "No sessions found"}
+            </h3>
+
+            <p>
+              {sessions.length === 0
+                ? "Your learning journey starts with a conversation. Connect with students and schedule your first session!"
+                : "Try another filter or schedule a new learning session."}
+            </p>
+
+            <button
+              type="button"
+              onClick={() => setShowForm(true)}
+              disabled={loading || connections.length === 0}
+              title={
+                connections.length === 0
+                  ? "Connect with students before scheduling"
+                  : "Schedule a learning session"
+              }
+            >
+              <Plus size={16} />
+              {connections.length === 0
+                ? "Connect with students first"
+                : "Schedule a session"}
             </button>
           </div>
         )}
       </div>
 
+      {/* CREATE SESSION MODAL */}
       {showForm && (
         <div className="sessions-modal-overlay">
-          <form className="sessions-modal" onSubmit={createSession}>
+          <form
+            className="sessions-modal"
+            onSubmit={createSession}
+          >
             <div className="sessions-modal-heading">
               <div>
-                <span className="sessions-eyebrow">NEW SESSION</span>
+                <span className="sessions-eyebrow">
+                  NEW SESSION
+                </span>
                 <h2>Schedule a Session</h2>
               </div>
+
               <button
                 type="button"
                 onClick={() => setShowForm(false)}
@@ -333,11 +367,22 @@ export default function SessionsTab() {
                 onChange={(e) =>
                   setForm({ ...form, partner: e.target.value })
                 }
+                disabled={loading || connections.length === 0}
               >
-                <option value="">Choose a connection</option>
-                {CONNECTIONS.map((connection) => (
-                  <option key={connection} value={connection}>
-                    {connection}
+                <option value="">
+                  {loading
+                    ? "Loading connections..."
+                    : connections.length === 0
+                    ? "No connections available"
+                    : "Choose a connection"}
+                </option>
+
+                {connections.map((connection) => (
+                  <option
+                    key={connection.connectionId}
+                    value={connection.user.name}
+                  >
+                    {connection.user.name}
                   </option>
                 ))}
               </select>
@@ -398,7 +443,10 @@ export default function SessionsTab() {
               </select>
             </label>
 
-            <button type="submit" className="sessions-submit-btn">
+            <button
+              type="submit"
+              className="sessions-submit-btn"
+            >
               <CalendarCheck size={17} />
               Create Session
             </button>
@@ -406,15 +454,20 @@ export default function SessionsTab() {
         </div>
       )}
 
+      {/* SESSION DETAILS MODAL */}
       {selectedSession && (
         <div className="sessions-modal-overlay">
           <div className="sessions-modal session-details-modal">
             <div className="sessions-modal-heading">
               <div>
-                <span className="sessions-eyebrow">SESSION DETAILS</span>
+                <span className="sessions-eyebrow">
+                  SESSION DETAILS
+                </span>
                 <h2>{selectedSession.title}</h2>
               </div>
+
               <button
+                type="button"
                 onClick={() => setSelectedSession(null)}
                 aria-label="Close"
               >
@@ -426,18 +479,22 @@ export default function SessionsTab() {
               <BookOpen size={18} />
               <span>{selectedSession.skill}</span>
             </div>
+
             <div className="session-detail-row">
               <Users size={18} />
               <span>{selectedSession.partner}</span>
             </div>
+
             <div className="session-detail-row">
               <CalendarDays size={18} />
               <span>{formatDate(selectedSession.date)}</span>
             </div>
+
             <div className="session-detail-row">
               <Clock3 size={18} />
               <span>
-                {formatTime(selectedSession.time)} · {selectedSession.duration} minutes
+                {formatTime(selectedSession.time)} ·{" "}
+                {selectedSession.duration} minutes
               </span>
             </div>
 
@@ -448,6 +505,7 @@ export default function SessionsTab() {
             <div className="session-detail-actions">
               {selectedSession.status === "Pending" && (
                 <button
+                  type="button"
                   className="sessions-submit-btn"
                   onClick={() =>
                     updateStatus(selectedSession.id, "Accepted")
@@ -459,6 +517,7 @@ export default function SessionsTab() {
 
               {selectedSession.status === "Accepted" && (
                 <button
+                  type="button"
                   className="sessions-submit-btn"
                   onClick={() =>
                     updateStatus(selectedSession.id, "Completed")
@@ -469,21 +528,24 @@ export default function SessionsTab() {
                 </button>
               )}
 
-              {selectedSession.status !== "Completed" && (
-                <button
-                  className="session-cancel-btn"
-                  onClick={() =>
-                    updateStatus(selectedSession.id, "Cancelled")
-                  }
-                >
-                  Cancel Session
-                </button>
-              )}
+              {selectedSession.status !== "Completed" &&
+                selectedSession.status !== "Cancelled" && (
+                  <button
+                    type="button"
+                    className="session-cancel-btn"
+                    onClick={() =>
+                      updateStatus(selectedSession.id, "Cancelled")
+                    }
+                  >
+                    Cancel Session
+                  </button>
+                )}
             </div>
           </div>
         </div>
       )}
 
+      {/* DEMO NOTE */}
       <p className="sessions-demo-note">
         <GraduationCap size={15} />
         Demo mode · Session changes are stored temporarily in this page.

@@ -4,6 +4,14 @@ import { Link, useNavigate } from "react-router-dom";
 import MessagesTab from "../components/dashboard/MessagesTab";
 import SessionsTab from "../components/dashboard/SessionsTab";
 import {
+  getIncomingRequests,
+  getOutgoingRequests,
+  getConnectedUsers,
+  acceptConnectionRequest,
+  rejectConnectionRequest,
+  removeConnection,
+} from "../services/connectionService";
+import {
   ArrowRight,
   Bell,
   Check,
@@ -55,50 +63,60 @@ const TABS = [
    CONNECTIONS TAB
 ========================================= */
 
-const ConnectionsTab = ({ onGoToDiscover }) => {
+
+const ConnectionsTab = ({
+  onGoToDiscover,
+  incomingRequests = [],
+  outgoingRequests = [],
+  connections = [],
+  onAccept,
+  onReject,
+  onRemove,
+  loading = false,
+  processingId = null,
+}) => {
+  const [activeSection, setActiveSection] = useState("connections");
+
   const connectionSections = [
     {
-      title: "Sent Requests",
-      description:
-        "Students you've reached out to. Your connection journey starts here.",
-      icon: Send,
-      status: "Request sending available",
-      detail:
-        "You can send connection requests through Discover. Request history will be available when the backend supports it.",
-    },
-    {
-      title: "Received Requests",
-      description:
-        "Students who want to connect and learn with you.",
-      icon: Inbox,
-      status: "Coming with backend support",
-      detail:
-        "Incoming requests and accept or reject actions require additional backend APIs.",
-    },
-    {
+      id: "connections",
       title: "My Connections",
-      description:
-        "Your learning and teaching network.",
+      count: connections.length,
       icon: CheckCircle2,
-      status: "Coming with backend support",
-      detail:
-        "Your accepted connections will appear here once connection management is supported by the backend.",
+    },
+    {
+      id: "incoming",
+      title: "Received Requests",
+      count: incomingRequests.length,
+      icon: Inbox,
+    },
+    {
+      id: "outgoing",
+      title: "Sent Requests",
+      count: outgoingRequests.length,
+      icon: Send,
     },
   ];
 
+  const activeItems =
+    activeSection === "connections"
+      ? connections
+      : activeSection === "incoming"
+      ? incomingRequests
+      : outgoingRequests;
+
+  const getStudent = (item) => {
+    if (activeSection === "connections") return item.user;
+    if (activeSection === "incoming") return item.sender;
+    return item.receiver;
+  };
+
   return (
     <div className="dash-connections">
-
-      {/* HEADING */}
-
       <div className="dash-connections-heading">
         <div>
-          <span className="dash-stat-label">
-            YOUR NETWORK
-          </span>
-
+          <span className="dash-stat-label">YOUR NETWORK</span>
           <h2>Grow your learning circle.</h2>
-
           <p>
             Connect with students, exchange knowledge,
             and grow together.
@@ -116,16 +134,18 @@ const ConnectionsTab = ({ onGoToDiscover }) => {
         </button>
       </div>
 
-      {/* CONNECTION SECTIONS */}
-
       <div className="dash-connections-grid">
         {connectionSections.map((section) => {
           const Icon = section.icon;
 
           return (
-            <article
-              className="dash-card dash-connection-card"
-              key={section.title}
+            <button
+              type="button"
+              key={section.id}
+              className={`dash-card dash-connection-card ${
+                activeSection === section.id ? "active" : ""
+              }`}
+              onClick={() => setActiveSection(section.id)}
             >
               <div className="dash-connection-icon">
                 <Icon size={21} />
@@ -133,57 +153,158 @@ const ConnectionsTab = ({ onGoToDiscover }) => {
 
               <div>
                 <h3>{section.title}</h3>
-                <p>{section.description}</p>
+                <p>
+                  {section.id === "connections"
+                    ? "Students in your learning network."
+                    : section.id === "incoming"
+                    ? "Students who want to connect with you."
+                    : "Students you've sent requests to."}
+                </p>
               </div>
 
-              <div className="dash-empty-box">
-                <span>{section.status}</span>
-                <p>{section.detail}</p>
+              <div className="dash-connection-count">
+                {section.count}
               </div>
 
-              <button
-                type="button"
-                className="dash-connection-discover-btn"
-                onClick={onGoToDiscover}
-              >
-                Explore students
-                <ArrowRight size={15} />
-              </button>
-            </article>
+              <span>
+                {activeSection === section.id
+                  ? "Currently viewing"
+                  : "View details"}
+              </span>
+            </button>
           );
         })}
       </div>
 
-      {/* BOTTOM CTA */}
-
-      <div className="dash-card dash-connection-cta">
-        <div className="dash-connection-cta-icon">
-          <Users size={25} />
+      <div className="dash-card dash-connection-list">
+        <div className="dash-connection-list-heading">
+          <div>
+            <h3>
+              {connectionSections.find(
+                (section) => section.id === activeSection
+              )?.title}
+            </h3>
+            <p>
+              {activeItems.length}{" "}
+              {activeItems.length === 1 ? "student" : "students"}
+            </p>
+          </div>
         </div>
 
-        <div className="dash-connection-cta-copy">
-          <h3>
-            Your next learning partner is out there.
-          </h3>
+        {loading ? (
+          <div className="dash-empty-box">
+            Loading connections...
+          </div>
+        ) : activeItems.length === 0 ? (
+          <div className="dash-empty-box">
+            <h3>
+              {activeSection === "connections"
+                ? "Your network starts here"
+                : activeSection === "incoming"
+                ? "No received requests"
+                : "No sent requests"}
+            </h3>
+            <p>
+              {activeSection === "connections"
+                ? "Discover students and build your learning network."
+                : "There is nothing to show here right now."}
+            </p>
 
-          <p>
-            Explore student profiles, discover shared interests,
-            and send connection requests.
-          </p>
-        </div>
+            <button
+              type="button"
+              className="dash-connection-discover-btn"
+              onClick={onGoToDiscover}
+            >
+              Discover students
+              <ArrowRight size={15} />
+            </button>
+          </div>
+        ) : (
+          <div className="dash-connection-students">
+            {activeItems.map((item) => {
+              const student = getStudent(item);
+              if (!student) return null;
 
-        <button
-          type="button"
-          className="dash-connection-discover-btn"
-          onClick={onGoToDiscover}
-        >
-          Explore students
-          <ArrowRight size={15} />
-        </button>
+              const isProcessing =
+                processingId === item.connectionId;
+
+              return (
+                <article
+                  className="dash-connection-student"
+                  key={item.connectionId}
+                >
+                  <div className="dash-connection-student-avatar">
+                    {student.profilePicture ? (
+                      <img
+                        src={student.profilePicture}
+                        alt={student.name}
+                      />
+                    ) : (
+                      <span>
+                        {student.name?.charAt(0)?.toUpperCase() || "S"}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="dash-connection-student-info">
+                    <h4>{student.name}</h4>
+                    <p>
+                      {student.department || "Student"}
+                      {student.college
+                        ? ` · ${student.college}`
+                        : ""}
+                    </p>
+                    {student.bio && <span>{student.bio}</span>}
+                  </div>
+
+                  {activeSection === "incoming" && (
+                    <div className="dash-connection-actions">
+                      <button
+                        type="button"
+                        disabled={isProcessing}
+                        onClick={() => onAccept(item.connectionId)}
+                      >
+                        {isProcessing ? "Please wait..." : "Accept"}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isProcessing}
+                        onClick={() => onReject(item.connectionId)}
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  )}
+
+                  {activeSection === "connections" && (
+                    <button
+                      type="button"
+                      className="dash-connection-remove"
+                      disabled={isProcessing}
+                      onClick={() => onRemove(item.connectionId)}
+                    >
+                      {isProcessing ? "Please wait..." : "Remove"}
+                    </button>
+                  )}
+
+                  {activeSection === "outgoing" && (
+                    <span className="dash-connection-pending">
+                      Pending
+                    </span>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );
 };
+
+
+
 
 /* =========================================
    MAIN DASHBOARD
@@ -199,6 +320,12 @@ const Dashboard = () => {
   const [skillsLoading, setSkillsLoading] = useState(true);
   const [quickMatches, setQuickMatches] = useState([]);
   const [communityTotal, setCommunityTotal] = useState(0);
+  const [incomingRequests, setIncomingRequests] = useState([]);
+const [outgoingRequests, setOutgoingRequests] = useState([]);
+const [connections, setConnections] = useState([]);
+
+const [connectionsLoading, setConnectionsLoading] = useState(true);
+const [processingConnectionId, setProcessingConnectionId] = useState(null);
   const [selectedPeerId, setSelectedPeerId] = useState(null);
   const [actionError, setActionError] = useState("");
   const [avatarFailed, setAvatarFailed] = useState(false);
@@ -292,6 +419,85 @@ const markAllNotificationsRead = () => {
       cancelled = true;
     };
   }, []);
+
+const loadConnections = async () => {
+  setConnectionsLoading(true);
+
+  try {
+    const [incomingData, outgoingData, connectedData] =
+      await Promise.all([
+        getIncomingRequests(),
+        getOutgoingRequests(),
+        getConnectedUsers(),
+      ]);
+
+    setIncomingRequests(incomingData.data || []);
+    setOutgoingRequests(outgoingData.data || []);
+    setConnections(connectedData.data || []);
+  } catch (err) {
+    console.error("Failed to load connections:", err);
+    setActionError(
+      err.response?.data?.message ||
+        "Unable to load connection data."
+    );
+  } finally {
+    setConnectionsLoading(false);
+  }
+};
+
+const handleAcceptConnection = async (connectionId) => {
+  setProcessingConnectionId(connectionId);
+
+  try {
+    await acceptConnectionRequest(connectionId);
+    await loadConnections();
+  } catch (err) {
+    setActionError(
+      err.response?.data?.message ||
+        "Failed to accept connection request."
+    );
+  } finally {
+    setProcessingConnectionId(null);
+  }
+};
+
+const handleRejectConnection = async (connectionId) => {
+  setProcessingConnectionId(connectionId);
+
+  try {
+    await rejectConnectionRequest(connectionId);
+    await loadConnections();
+  } catch (err) {
+    setActionError(
+      err.response?.data?.message ||
+        "Failed to reject connection request."
+    );
+  } finally {
+    setProcessingConnectionId(null);
+  }
+};
+
+const handleRemoveConnection = async (connectionId) => {
+  setProcessingConnectionId(connectionId);
+
+  try {
+    await removeConnection(connectionId);
+    await loadConnections();
+  } catch (err) {
+    setActionError(
+      err.response?.data?.message ||
+        "Failed to remove connection."
+    );
+  } finally {
+    setProcessingConnectionId(null);
+  }
+};
+
+
+useEffect(() => {
+  loadConnections();
+}, []);
+
 
   /* ADD SKILL */
 
@@ -668,7 +874,12 @@ const markAllNotificationsRead = () => {
             onInspectPeer={setSelectedPeerId}
           />
         )}
-        {activeTab === "sessions" && <SessionsTab />}
+       {activeTab === "sessions" && (
+  <SessionsTab
+    connections={connections}
+    loading={connectionsLoading}
+  />
+)}
 
         {activeTab === "discover" && (
           <DiscoverTab
@@ -676,18 +887,30 @@ const markAllNotificationsRead = () => {
           />
         )}
 
-        {activeTab === "connections" && (
-          <ConnectionsTab
-            onGoToDiscover={() =>
-              setActiveTab("discover")
-            }
-          />
-        )}
+      {activeTab === "connections" && (
+  <ConnectionsTab
+    onGoToDiscover={() => setActiveTab("discover")}
+    incomingRequests={incomingRequests}
+    outgoingRequests={outgoingRequests}
+    connections={connections}
+    loading={connectionsLoading}
+    processingId={processingConnectionId}
+    onAccept={handleAcceptConnection}
+    onReject={handleRejectConnection}
+    onRemove={handleRemoveConnection}
+  />
+)}
         {activeTab === "wallet" && (
   <SkillCoinWallet
     onExplore={() => setActiveTab("discover")}
   />
-)}{activeTab === "messages" && <MessagesTab />}
+)}{activeTab === "messages" && (
+  <MessagesTab
+    currentUser={user}
+    connections={connections}
+    loading={connectionsLoading}
+  />
+)}
 
         {activeTab === "profile" && (
           <ProfileTab

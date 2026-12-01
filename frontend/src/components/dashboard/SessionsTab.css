@@ -651,4 +651,37 @@
   .sessions-modal {
     padding: 20px;
   }
+    .sessions-modal-overlay {
+    padding: 12px;
+    align-items: center;
+  }
+
+  .sessions-modal {
+    max-height: 85vh;
+    overflow-y: auto;
+    border-radius: 18px;
+  }
+
+  .sessions-modal-heading h2 {
+    font-size: 18px;
+  }
+}
+/* DISABLED BUTTONS */
+
+.sessions-create-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+.sessions-create-btn:disabled:hover {
+  transform: none;
+  box-shadow: none;
+}
+.sessions-empty button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
 }

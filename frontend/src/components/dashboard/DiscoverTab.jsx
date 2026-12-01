@@ -54,6 +54,26 @@ const PeerAvatar = ({ name, profilePicture }) => {
     </div>
   );
 };
+const groupSkillsByStudent = (entries) => {
+  const grouped = new Map();
+
+  entries.forEach((entry) => {
+    const userId = entry.user?.userId;
+
+    if (!userId) return;
+
+    if (!grouped.has(userId)) {
+      grouped.set(userId, {
+        user: entry.user,
+        skills: [],
+      });
+    }
+
+    grouped.get(userId).skills.push(entry);
+  });
+
+  return Array.from(grouped.values());
+};
 
 const DiscoverTab = ({ onInspectPeer }) => {
   const [searchInput, setSearchInput] = useState("");
@@ -73,6 +93,7 @@ const DiscoverTab = ({ onInspectPeer }) => {
   const [connectionErrors, setConnectionErrors] = useState({});
   const [sendingRequests, setSendingRequests] = useState({});
 
+  const groupedResults = groupSkillsByStudent(results);
   useEffect(() => {
     let cancelled = false;
 
@@ -324,79 +345,64 @@ const DiscoverTab = ({ onInspectPeer }) => {
         <>
           <div className="dash-discover-meta">
             <span>
-              Showing <strong>{results.length}</strong> of{" "}
-              <strong>{meta.total}</strong> community skill
-              {meta.total === 1 ? "" : "s"}
+             Showing <strong>{groupedResults.length}</strong> students
             </span>
           </div>
 
           <div className="dash-discover-grid">
-            {results.map((entry) => {
-              const peerId = entry.user?.userId;
-              const requestSent = connectionStates[peerId] === "sent";
-              const isSending = sendingRequests[peerId];
+            {groupedResults.map((peer) => {
+  const entry = peer.skills[0];
+  const peerId = peer.user.userId;
+  const requestSent = connectionStates[peerId] === "sent";
+  const isSending = sendingRequests[peerId];
 
               return (
                 <article
                   className="dash-card dash-peer-card"
-                  key={entry.userSkillId}
+                 key={peerId}
                 >
                   <div className="dash-peer-top">
                     <div className="dash-peer-identity">
                       <PeerAvatar
-                        name={entry.user?.name}
-                        profilePicture={entry.user?.profilePicture}
-                      />
+  name={peer.user?.name}
+  profilePicture={peer.user?.profilePicture}
+/>
 
                       <div>
-                        <h4>{entry.user?.name || "SkillSwap Student"}</h4>
+                        <h4>{peer.user?.name || "SkillSwap Student"}</h4>
 
-                        {(entry.user?.college || entry.user?.department) && (
-                          <small>
-                            <Building2 size={12} />
-                            {[entry.user.college, entry.user.department]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </small>
-                        )}
+                        {(peer.user?.college || peer.user?.department) && (
+  <small>
+    <Building2 size={12} />
+    {[peer.user.college, peer.user.department]
+      .filter(Boolean)
+      .join(" · ")}
+  </small>
+)}
                       </div>
                     </div>
 
-                    <span
-                      className={`dash-mode-pill ${
-                        entry.skillType?.toLowerCase() || ""
-                      }`}
-                    >
-                      {entry.skillType === "TEACH"
-                        ? "Teaches"
-                        : "Wants to learn"}
-                    </span>
+                    
                   </div>
 
                   <div className="dash-peer-skill">
-                    <h3>{entry.skill?.name || "Unnamed skill"}</h3>
+  <h3>Skills offered by this student</h3>
 
-                    <div className="dash-skill-tags">
-                      {entry.skill?.category && (
-                        <span className="dash-tag">
-                          {entry.skill.category}
-                        </span>
-                      )}
-
-                      {entry.proficiency && (
-                        <span
-                          className={`dash-tag proficiency-${entry.skillType?.toLowerCase()}`}
-                        >
-                          {entry.proficiency.charAt(0) +
-                            entry.proficiency.slice(1).toLowerCase()}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {entry.user?.bio && (
-                    <p className="dash-peer-bio">{entry.user.bio}</p>
-                  )}
+  <div className="dash-skill-tags">
+    {peer.skills.map((skill) => (
+      <span
+        className="dash-tag"
+        key={skill.userSkillId}
+      >
+        {skill.skill?.name}
+        {" · "}
+        {skill.skillType === "TEACH" ? "Teaches" : "Learning"}
+      </span>
+    ))}
+  </div>
+</div>          {peer.user?.bio && (
+  <p className="dash-peer-bio">{peer.user.bio}</p>
+)}
 
                   <button
                     type="button"
