@@ -16,8 +16,10 @@ const http_1 = __importDefault(require("http"));
 const socket_io_1 = require("socket.io");
 const socket_middleware_1 = require("./socket/socket.middleware");
 const message_handler_1 = require("./socket/message.handler");
+const io_1 = require("./socket/io");
 const message_routes_1 = __importDefault(require("./routes/message.routes"));
 const session_routes_1 = __importDefault(require("./routes/session.routes"));
+const availability_routes_1 = __importDefault(require("./routes/availability.routes"));
 const review_routes_1 = __importDefault(require("./routes/review.routes"));
 const progress_routes_1 = __importDefault(require("./routes/progress.routes"));
 const assignment_routes_1 = __importDefault(require("./routes/assignment.routes"));
@@ -38,6 +40,7 @@ app.use("/api/users", user_routes_1.default);
 app.use("/api/connections", connection_routes_1.default);
 app.use("/api/messages", message_routes_1.default);
 app.use("/api/sessions", session_routes_1.default);
+app.use("/api/availability", availability_routes_1.default);
 app.use("/api/reviews", review_routes_1.default);
 app.use("/api/progress", progress_routes_1.default);
 app.use("/api/assignments", assignment_routes_1.default);
@@ -61,6 +64,7 @@ const io = new socket_io_1.Server(httpServer, {
     },
 });
 io.use(socket_middleware_1.authenticateSocket);
+(0, io_1.setIO)(io);
 io.on("connection", (socket) => {
     console.log("New socket connected:", socket.id);
     socket.join(`user_${socket.data.userId}`);

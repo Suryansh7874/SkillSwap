@@ -12,8 +12,10 @@ import http from "http";
 import { Server } from "socket.io";
 import { authenticateSocket } from "./socket/socket.middleware";
 import { registerMessageHandlers } from "./socket/message.handler";
+import { setIO } from "./socket/io";
 import messageRoutes from "./routes/message.routes";
 import sessionRoutes from "./routes/session.routes";
+import availabilityRoutes from "./routes/availability.routes";
 import reviewRoutes from "./routes/review.routes";
 import progressRoutes from "./routes/progress.routes";
 import assignmentRoutes from "./routes/assignment.routes";
@@ -36,6 +38,7 @@ app.use("/api/users", userRoutes);
 app.use("/api/connections", connectionRoutes);
 app.use("/api/messages", messageRoutes);
 app.use("/api/sessions", sessionRoutes);
+app.use("/api/availability", availabilityRoutes);
 app.use("/api/reviews", reviewRoutes);
 app.use("/api/progress", progressRoutes);
 app.use("/api/assignments", assignmentRoutes);
@@ -65,6 +68,7 @@ const io = new Server(httpServer, {
 });
 
 io.use(authenticateSocket);
+setIO(io);
 
 
 io.on("connection", (socket) => {
