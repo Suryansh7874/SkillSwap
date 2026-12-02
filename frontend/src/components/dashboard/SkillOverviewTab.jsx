@@ -7,6 +7,7 @@ import {
   Plus,
   Sparkles,
   Trash2,
+  Wand2,
 } from "lucide-react";
 
 const SKILL_CATEGORIES = [
@@ -99,6 +100,7 @@ const SkillOverviewTab = ({
   onDeleteSkill,
   onGoToDiscover,
   onInspectPeer,
+  onOpenAICoach,
 }) => {
   const [skillType, setSkillType] = useState("TEACH");
   const [name, setName] = useState("");
@@ -363,6 +365,50 @@ const SkillOverviewTab = ({
             </button>
           </form>
         </article>
+
+        {onOpenAICoach && (
+          <article className="dash-card dash-add-card" style={{ marginTop: 18 }}>
+            <div className="section-kicker">AI POWERED</div>
+            <h3 style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <Wand2 size={17} />
+              <span>SkillSwap AI Coach</span>
+            </h3>
+            <p className="dash-card-sub">
+              Get AI skill matches, personalized next-step picks, custom
+              learning roadmaps, and conflict-free session slots.
+            </p>
+            <div style={{ display: "grid", gap: 8 }}>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => onOpenAICoach("matches")}
+              >
+                Smart Skill Matching <ArrowRight size={14} />
+              </button>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => onOpenAICoach("recommendations")}
+              >
+                Personalized Recommendations <ArrowRight size={14} />
+              </button>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => onOpenAICoach("roadmap")}
+              >
+                Learning Roadmap Generator <ArrowRight size={14} />
+              </button>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => onOpenAICoach("sessions")}
+              >
+                Smart Session Suggestions <ArrowRight size={14} />
+              </button>
+            </div>
+          </article>
+        )}
       </aside>
     </div>
   );

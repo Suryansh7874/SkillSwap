@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import MessagesTab from "../components/dashboard/MessagesTab";
 import SessionsTab from "../components/dashboard/SessionsTab";
+import AICoachTab from "../components/dashboard/AICoachTab";
 import {
   getIncomingRequests,
   getOutgoingRequests,
@@ -26,6 +27,7 @@ import {
   Sparkles,
   UserCircle2,
   Users,
+  Wand2,
   X,
    MessageCircle,
 } from "lucide-react";
@@ -51,6 +53,7 @@ import "./Dashboard.css";
 
 const TABS = [
   { id: "overview", label: "My Skills", icon: LayoutGrid },
+  { id: "ai-coach", label: "AI Coach", icon: Wand2 },
   { id: "discover", label: "Discover", icon: Compass },
   { id: "connections", label: "Connections", icon: Users },
   { id: "wallet", label: "SkillCoin Wallet", icon: Coins },
@@ -316,6 +319,8 @@ const Dashboard = () => {
   const navigate = useNavigate();
 
   const [activeTab, setActiveTab] = useState("overview");
+  const [aiInitialSection, setAiInitialSection] = useState("matches");
+  const [sessionDraft, setSessionDraft] = useState(null);
   const [skills, setSkills] = useState([]);
   const [skillsLoading, setSkillsLoading] = useState(true);
   const [quickMatches, setQuickMatches] = useState([]);
@@ -872,13 +877,35 @@ useEffect(() => {
               setActiveTab("discover")
             }
             onInspectPeer={setSelectedPeerId}
+            onOpenAICoach={(aiSection) => {
+              setAiInitialSection(aiSection || "matches");
+              setActiveTab("ai-coach");
+            }}
+          />
+        )}
+        {activeTab === "ai-coach" && (
+          <AICoachTab
+            skills={skills}
+            section={aiInitialSection}
+            onSectionChange={setAiInitialSection}
+            onInspectPeer={setSelectedPeerId}
+            onNavigateTab={(tabId) => setActiveTab(tabId)}
+            onAddLearningSkill={handleAddSkill}
+            onConnectionsChanged={loadConnections}
+            onQuickScheduleSession={(rec) => {
+              setSessionDraft(rec);
+              setActiveTab("sessions");
+            }}
           />
         )}
        {activeTab === "sessions" && (
   <SessionsTab
+    key={sessionDraft?.id || "sessions-default"}
     currentUser={user}
     connections={connections}
     loading={connectionsLoading}
+    sessionDraft={sessionDraft}
+    onClearSessionDraft={() => setSessionDraft(null)}
   />
 )}
 

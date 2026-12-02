@@ -10,9 +10,12 @@ import {
   X,
   UserPlus,
   CheckCircle2,
+  Sparkles,
+  Star,
 } from "lucide-react";
 
 import { discoverSkills } from "../../services/skillService";
+import { getSmartMatches } from "../../services/aiService";
 import { sendConnectionRequest } from "../../services/connectionService";
 
 const CATEGORIES = [
@@ -93,6 +96,11 @@ const DiscoverTab = ({ onInspectPeer }) => {
   const [connectionErrors, setConnectionErrors] = useState({});
   const [sendingRequests, setSendingRequests] = useState({});
 
+  const [smartMode, setSmartMode] = useState(false);
+  const [smartMatches, setSmartMatches] = useState([]);
+  const [smartLoading, setSmartLoading] = useState(false);
+  const [smartError, setSmartError] = useState("");
+
   const groupedResults = groupSkillsByStudent(results);
   useEffect(() => {
     let cancelled = false;
@@ -138,6 +146,35 @@ const DiscoverTab = ({ onInspectPeer }) => {
       cancelled = true;
     };
   }, [searchQuery, category, skillType, proficiency, page]);
+
+  useEffect(() => {
+    if (!smartMode) return;
+    let cancelled = false;
+    setSmartLoading(true);
+    setSmartError("");
+
+    getSmartMatches({ type: "ALL" })
+      .then((res) => {
+        if (!cancelled) {
+          setSmartMatches(res.data || []);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setSmartError(
+            err.response?.data?.message ||
+              "Unable to load AI smart matches right now."
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setSmartLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [smartMode]);
 
   const handleConnect = async (receiverId) => {
     if (!receiverId || sendingRequests[receiverId]) return;
@@ -257,8 +294,9 @@ const DiscoverTab = ({ onInspectPeer }) => {
               <button
                 key={chip.label}
                 type="button"
-                className={skillType === chip.value ? "active" : ""}
+                className={!smartMode && skillType === chip.value ? "active" : ""}
                 onClick={() => {
+                  setSmartMode(false);
                   setSkillType(chip.value);
                   setPage(1);
                 }}
@@ -266,6 +304,14 @@ const DiscoverTab = ({ onInspectPeer }) => {
                 {chip.label}
               </button>
             ))}
+            <button
+              type="button"
+              className={smartMode ? "active" : ""}
+              onClick={() => setSmartMode((prev) => !prev)}
+            >
+              <Sparkles size={13} style={{ marginRight: 5 }} />
+              AI Smart Matches
+            </button>
           </div>
 
           <div className="dash-select-group">
@@ -314,7 +360,142 @@ const DiscoverTab = ({ onInspectPeer }) => {
         </div>
       </div>
 
-      {loading ? (
+      {smartMode ? (
+        smartLoading ? (
+          <div className="dash-card dash-loading-card">
+            <Loader2 size={22} className="login-spinner" />
+            <span>Running AI Smart Skill Matching...</span>
+          </div>
+        ) : smartError ? (
+          <div className="dash-card dash-empty-box">
+            <p>{smartError}</p>
+          </div>
+        ) : smartMatches.length === 0 ? (
+          <div className="dash-card dash-empty-box dash-discover-empty">
+            <h3>No smart matches yet</h3>
+            <p>
+              Add teaching and learning skills to your profile so AI can rank
+              the best peer matches for you.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="dash-discover-meta">
+              <span>
+                Showing <strong>{smartMatches.length}</strong> AI-ranked matches
+              </span>
+            </div>
+            <div className="dash-discover-grid">
+              {smartMatches.map((match) => {
+                const peerId = match.user.userId;
+                const requestSent =
+                  connectionStates[peerId] === "sent" ||
+                  match.connectionStatus === "PENDING_SENT";
+                const isConnected = match.connectionStatus === "CONNECTED";
+                const isSending = sendingRequests[peerId];
+
+                return (
+                  <article className="dash-card dash-peer-card" key={peerId}>
+                    <div className="dash-peer-top">
+                      <div className="dash-peer-identity">
+                        <PeerAvatar
+                          name={match.user?.name}
+                          profilePicture={match.user?.profilePicture}
+                        />
+                        <div>
+                          <h4>{match.user?.name || "SkillSwap Student"}</h4>
+                          {(match.user?.college || match.user?.department) && (
+                            <small>
+                              <Building2 size={12} />
+                              {[match.user.college, match.user.department]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </small>
+                          )}
+                        </div>
+                      </div>
+                      <span className="ai-score-badge">
+                        <Sparkles size={12} />
+                        {match.matchScore}%
+                      </span>
+                    </div>
+
+                    <div className="dash-peer-skill">
+                      <h3>
+                        {match.matchType === "MUTUAL"
+                          ? "Mutual skill swap"
+                          : "Smart match insights"}
+                      </h3>
+                      <div className="dash-skill-tags">
+                        {match.theyCanTeachMe.map((s) => (
+                          <span className="dash-tag" key={`t-${s.skillId}`}>
+                            {s.skillName} · Teaches
+                          </span>
+                        ))}
+                        {match.iCanTeachThem.map((s) => (
+                          <span className="dash-tag" key={`l-${s.skillId}`}>
+                            {s.skillName} · Wants
+                          </span>
+                        ))}
+                        {match.averageRating !== null && (
+                          <span className="dash-tag">
+                            <Star size={11} style={{ marginRight: 3 }} />
+                            {match.averageRating}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <p className="dash-peer-bio">{match.aiSummary}</p>
+
+                    <button
+                      type="button"
+                      className="secondary-button dash-peer-btn"
+                      onClick={() => onInspectPeer(peerId)}
+                      disabled={!peerId}
+                    >
+                      View student profile <span>↗</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className={`primary-button dash-peer-btn ${
+                        requestSent || isConnected
+                          ? "connection-request-sent"
+                          : ""
+                      }`}
+                      onClick={() => handleConnect(peerId)}
+                      disabled={!peerId || requestSent || isConnected || isSending}
+                    >
+                      {isSending ? (
+                        <>
+                          <Loader2 size={15} className="login-spinner" />
+                          Sending...
+                        </>
+                      ) : isConnected ? (
+                        <>
+                          <CheckCircle2 size={15} />
+                          Connected
+                        </>
+                      ) : requestSent ? (
+                        <>
+                          <CheckCircle2 size={15} />
+                          Request Sent
+                        </>
+                      ) : (
+                        <>
+                          <UserPlus size={15} />
+                          Connect
+                        </>
+                      )}
+                    </button>
+                  </article>
+                );
+              })}
+            </div>
+          </>
+        )
+      ) : loading ? (
         <div className="dash-card dash-loading-card">
           <Loader2 size={22} className="login-spinner" />
           <span>Exploring the SkillSwap community...</span>

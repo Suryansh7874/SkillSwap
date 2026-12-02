@@ -12,12 +12,14 @@ import {
   Loader2,
   MapPin,
   Plus,
+  Sparkles,
   Trash2,
   UserCheck,
   Users,
   Video,
   X,
 } from "lucide-react";
+import { getSmartSessionRecommendations } from "../../services/aiService";
 import {
   acceptSessionInvitation,
   cancelSession,
@@ -160,6 +162,8 @@ export default function SessionsTab({
   currentUser = null,
   connections = [],
   loading = false,
+  sessionDraft = null,
+  onClearSessionDraft = null,
 }) {
   const [sessions, setSessions] = useState([]);
   const [sessionsLoading, setSessionsLoading] = useState(true);
@@ -177,26 +181,46 @@ export default function SessionsTab({
   const [availabilitySubmitting, setAvailabilitySubmitting] = useState(false);
 
   const [activeFilter, setActiveFilter] = useState("All");
-  const [showForm, setShowForm] = useState(false);
+  const [showForm, setShowForm] = useState(() => Boolean(sessionDraft));
   const [selectedSessionId, setSelectedSessionId] = useState(null);
 
-  const [form, setForm] = useState({
-    title: "",
-    description: "",
-    receiverId: "",
-    date: "",
-    time: "",
-    durationMinutes: "60",
-    mode: "ONLINE",
-    meetingLink: "",
-    location: "",
+  const [form, setForm] = useState(() => {
+    if (!sessionDraft) {
+      return {
+        title: "",
+        description: "",
+        receiverId: "",
+        date: "",
+        time: "",
+        durationMinutes: "60",
+        mode: "ONLINE",
+        meetingLink: "",
+        location: "",
+      };
+    }
+    const slotDate = sessionDraft.recommendedSlot?.scheduledAt
+      ? new Date(sessionDraft.recommendedSlot.scheduledAt)
+      : null;
+    return {
+      title: sessionDraft.title || "",
+      description: sessionDraft.description || "",
+      receiverId: sessionDraft.partner?.userId || "",
+      date: slotDate ? toLocalDateInput(slotDate) : "",
+      time: slotDate ? toLocalTimeInput(slotDate) : "",
+      durationMinutes: String(
+        sessionDraft.recommendedSlot?.durationMinutes || 60
+      ),
+      mode: sessionDraft.suggestedMode || "ONLINE",
+      meetingLink: "",
+      location: "",
+    };
   });
   const [formError, setFormError] = useState("");
   const [creating, setCreating] = useState(false);
 
   const [partnerAvailability, setPartnerAvailability] = useState([]);
   const [partnerAvailabilityLoading, setPartnerAvailabilityLoading] =
-    useState(false);
+    useState(() => Boolean(sessionDraft?.partner?.userId));
 
   const [detailError, setDetailError] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
@@ -206,6 +230,9 @@ export default function SessionsTab({
     time: "",
     durationMinutes: "60",
   });
+
+  const [aiSessionRecs, setAiSessionRecs] = useState(null);
+  const [aiSessionRecsLoading, setAiSessionRecsLoading] = useState(true);
 
   const filters = [
     "All",
@@ -258,10 +285,49 @@ export default function SessionsTab({
         setAvailabilityLoading(false);
       });
 
+    getSmartSessionRecommendations()
+      .then((data) => {
+        if (active) setAiSessionRecs(data);
+      })
+      .catch(() => {
+        if (active) setAiSessionRecs(null);
+      })
+      .finally(() => {
+        if (active) setAiSessionRecsLoading(false);
+      });
+
     return () => {
       active = false;
     };
   }, []);
+
+  const applyRecommendationToForm = useCallback((rec) => {
+    if (!rec) return;
+    const slotDate = rec.recommendedSlot?.scheduledAt
+      ? new Date(rec.recommendedSlot.scheduledAt)
+      : null;
+    setFormError("");
+    setForm({
+      title: rec.title || "",
+      description: rec.description || "",
+      receiverId: rec.partner?.userId || "",
+      date: slotDate ? toLocalDateInput(slotDate) : "",
+      time: slotDate ? toLocalTimeInput(slotDate) : "",
+      durationMinutes: String(rec.recommendedSlot?.durationMinutes || 60),
+      mode: rec.suggestedMode || "ONLINE",
+      meetingLink: "",
+      location: "",
+    });
+    setPartnerAvailability([]);
+    setPartnerAvailabilityLoading(Boolean(rec.partner?.userId));
+    setShowForm(true);
+  }, []);
+
+  useEffect(() => {
+    if (sessionDraft && onClearSessionDraft) {
+      onClearSessionDraft();
+    }
+  }, [sessionDraft, onClearSessionDraft]);
 
   // Fetch selected partner's availability when choosing partner in modal
   useEffect(() => {
@@ -657,6 +723,68 @@ export default function SessionsTab({
           </div>
         </div>
       </div>
+
+      {/* SMART SESSION RECOMMENDATIONS */}
+      {!aiSessionRecsLoading &&
+        aiSessionRecs?.recommendations?.some((r) => !r.requiresConnection) && (
+          <div className="ai-session-strip">
+            <div className="ai-session-strip-head">
+              <div>
+                <span className="sessions-eyebrow">
+                  <Sparkles size={12} style={{ marginRight: 5 }} />
+                  SMART SESSION RECOMMENDATIONS
+                </span>
+                <h2 style={{ fontSize: 18, marginTop: 4 }}>
+                  Suggested Next Sessions
+                </h2>
+                <p style={{ fontSize: 12.5, color: "var(--muted)" }}>
+                  {aiSessionRecs.summary}
+                </p>
+              </div>
+            </div>
+
+            <div className="ai-session-rec-grid">
+              {aiSessionRecs.recommendations
+                .filter((r) => !r.requiresConnection)
+                .slice(0, 3)
+                .map((rec) => (
+                  <article className="ai-session-rec-card" key={rec.id}>
+                    <div className="ai-match-top">
+                      <span className="ai-pill mutual">{rec.focusSkill}</span>
+                      <span className="ai-score-badge">{rec.fitScore}% Fit</span>
+                    </div>
+                    <h4>{rec.title}</h4>
+                    <p>{rec.description}</p>
+                    <div className="ai-badge-row">
+                      <span className="ai-pill">With {rec.partner.name}</span>
+                      {rec.recommendedSlot && (
+                        <span className="ai-pill verified">
+                          {new Date(
+                            rec.recommendedSlot.scheduledAt
+                          ).toLocaleString("en-IN", {
+                            weekday: "short",
+                            day: "2-digit",
+                            month: "short",
+                            hour: "numeric",
+                            minute: "2-digit",
+                          })}
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      className="sessions-submit-btn"
+                      style={{ marginTop: "auto", padding: "9px 14px" }}
+                      onClick={() => applyRecommendationToForm(rec)}
+                    >
+                      <CalendarCheck size={15} />
+                      Schedule This Session
+                    </button>
+                  </article>
+                ))}
+            </div>
+          </div>
+        )}
 
       {/* SESSIONS SECTION */}
       <div className="sessions-section">
