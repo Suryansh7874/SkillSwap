@@ -6,6 +6,7 @@
   min-height: 100vh;
   position: relative;
   padding-bottom: 64px;
+  overflow-x: clip;
 }
 
 .dash-page .atmosphere {
@@ -18,15 +19,21 @@
   position: sticky;
   top: 0;
   z-index: 30;
+  width: 100%;
+  max-width: 100%;
   height: 78px;
-  padding: 0 6%;
+  padding: 0 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 20px;
+  gap: 14px;
   background: rgba(255, 249, 241, 0.88);
   backdrop-filter: blur(16px);
   border-bottom: 1px solid var(--border);
+}
+
+.dash-navbar .login-brand {
+  flex-shrink: 0;
 }
 
 .dark .dash-navbar {
@@ -36,24 +43,35 @@
 .dash-nav-tabs {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px;
+  gap: 4px;
+  padding: 4px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 999px;
 }
 
+.dash-nav-tabs::-webkit-scrollbar {
+  display: none;
+}
+
 .dash-tab {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   border: none;
   background: transparent;
   color: var(--muted);
   font-size: 12px;
   font-weight: 700;
-  padding: 9px 16px;
+  padding: 8px 11px;
   border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: all 0.2s;
 }
 
@@ -70,7 +88,8 @@
 .dash-nav-actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
 .dash-user-chip {
@@ -84,6 +103,8 @@
   color: var(--text);
   font-size: 12px;
   font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: border-color 0.2s;
 }
 
@@ -102,6 +123,8 @@
   color: var(--muted);
   font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: all 0.2s;
 }
 
@@ -1074,7 +1097,20 @@
 
 @media (max-width: 760px) {
   .dash-navbar {
-    padding: 0 5%;
+    padding: 0 16px;
+    gap: 10px;
+  }
+
+  .dash-nav-actions {
+    gap: 8px;
+  }
+
+  .dash-user-chip {
+    padding: 4px;
+  }
+
+  .dash-user-chip > span:not(.dash-avatar) {
+    display: none;
   }
 
   .dash-nav-tabs {

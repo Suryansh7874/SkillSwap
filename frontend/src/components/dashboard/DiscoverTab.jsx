@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -26,17 +26,6 @@ const CATEGORIES = [
   "Communication",
   "Business",
 ];
-
-const STORAGE_KEY = "skillswap-sent-connection-requests";
-
-const getSavedRequests = () => {
-  try {
-    const saved = sessionStorage.getItem(STORAGE_KEY);
-    return saved ? JSON.parse(saved) : {};
-  } catch {
-    return {};
-  }
-};
 
 const PeerAvatar = ({ name, profilePicture }) => {
   const [imageError, setImageError] = useState(false);
@@ -78,7 +67,13 @@ const groupSkillsByStudent = (entries) => {
   return Array.from(grouped.values());
 };
 
-const DiscoverTab = ({ onInspectPeer }) => {
+const DiscoverTab = ({
+  onInspectPeer,
+  connections = [],
+  incomingRequests = [],
+  outgoingRequests = [],
+  onConnectionsChanged,
+}) => {
   const [searchInput, setSearchInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [skillType, setSkillType] = useState("");
@@ -91,10 +86,39 @@ const DiscoverTab = ({ onInspectPeer }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // Connection request states are remembered across page refreshes.
-  const [connectionStates, setConnectionStates] = useState(getSavedRequests);
+  const [justSentIds, setJustSentIds] = useState({});
   const [connectionErrors, setConnectionErrors] = useState({});
   const [sendingRequests, setSendingRequests] = useState({});
+
+  const connectedIds = useMemo(
+    () => new Set(connections.map((c) => c.user?.userId).filter(Boolean)),
+    [connections]
+  );
+  const outgoingIds = useMemo(
+    () => new Set(outgoingRequests.map((r) => r.receiver?.userId).filter(Boolean)),
+    [outgoingRequests]
+  );
+  const incomingIds = useMemo(
+    () => new Set(incomingRequests.map((r) => r.sender?.userId).filter(Boolean)),
+    [incomingRequests]
+  );
+
+  const getPeerConnectionState = (peerId, fallbackStatus) => {
+    if (connectedIds.has(peerId) || fallbackStatus === "CONNECTED") {
+      return "CONNECTED";
+    }
+    if (
+      justSentIds[peerId] ||
+      outgoingIds.has(peerId) ||
+      fallbackStatus === "PENDING_SENT"
+    ) {
+      return "PENDING_SENT";
+    }
+    if (incomingIds.has(peerId) || fallbackStatus === "PENDING_RECEIVED") {
+      return "PENDING_RECEIVED";
+    }
+    return "NONE";
+  };
 
   const [smartMode, setSmartMode] = useState(false);
   const [smartMatches, setSmartMatches] = useState([]);
@@ -179,7 +203,7 @@ const DiscoverTab = ({ onInspectPeer }) => {
   const handleConnect = async (receiverId) => {
     if (!receiverId || sendingRequests[receiverId]) return;
 
-    if (connectionStates[receiverId] === "sent") return;
+    if (getPeerConnectionState(receiverId) !== "NONE") return;
 
     setSendingRequests((prev) => ({
       ...prev,
@@ -193,24 +217,13 @@ const DiscoverTab = ({ onInspectPeer }) => {
 
     try {
       await sendConnectionRequest(receiverId);
-
-      setConnectionStates((prev) => {
-        const updated = {
-          ...prev,
-          [receiverId]: "sent",
-        };
-
-        try {
-          sessionStorage.setItem(
-            STORAGE_KEY,
-            JSON.stringify(updated)
-          );
-        } catch {
-          // The request still succeeds if browser storage is unavailable.
-        }
-
-        return updated;
-      });
+      setJustSentIds((prev) => ({
+        ...prev,
+        [receiverId]: true,
+      }));
+      if (onConnectionsChanged) {
+        onConnectionsChanged();
+      }
     } catch (err) {
       setConnectionErrors((prev) => ({
         ...prev,
@@ -388,10 +401,13 @@ const DiscoverTab = ({ onInspectPeer }) => {
             <div className="dash-discover-grid">
               {smartMatches.map((match) => {
                 const peerId = match.user.userId;
-                const requestSent =
-                  connectionStates[peerId] === "sent" ||
-                  match.connectionStatus === "PENDING_SENT";
-                const isConnected = match.connectionStatus === "CONNECTED";
+                const connState = getPeerConnectionState(
+                  peerId,
+                  match.connectionStatus
+                );
+                const requestSent = connState === "PENDING_SENT";
+                const isConnected = connState === "CONNECTED";
+                const hasIncoming = connState === "PENDING_RECEIVED";
                 const isSending = sendingRequests[peerId];
 
                 return (
@@ -460,12 +476,18 @@ const DiscoverTab = ({ onInspectPeer }) => {
                     <button
                       type="button"
                       className={`primary-button dash-peer-btn ${
-                        requestSent || isConnected
+                        requestSent || isConnected || hasIncoming
                           ? "connection-request-sent"
                           : ""
                       }`}
                       onClick={() => handleConnect(peerId)}
-                      disabled={!peerId || requestSent || isConnected || isSending}
+                      disabled={
+                        !peerId ||
+                        requestSent ||
+                        isConnected ||
+                        hasIncoming ||
+                        isSending
+                      }
                     >
                       {isSending ? (
                         <>
@@ -481,6 +503,11 @@ const DiscoverTab = ({ onInspectPeer }) => {
                         <>
                           <CheckCircle2 size={15} />
                           Request Sent
+                        </>
+                      ) : hasIncoming ? (
+                        <>
+                          <CheckCircle2 size={15} />
+                          Requested You
                         </>
                       ) : (
                         <>
@@ -532,9 +559,11 @@ const DiscoverTab = ({ onInspectPeer }) => {
 
           <div className="dash-discover-grid">
             {groupedResults.map((peer) => {
-  const entry = peer.skills[0];
   const peerId = peer.user.userId;
-  const requestSent = connectionStates[peerId] === "sent";
+  const connState = getPeerConnectionState(peerId);
+  const requestSent = connState === "PENDING_SENT";
+  const isConnected = connState === "CONNECTED";
+  const hasIncoming = connState === "PENDING_RECEIVED";
   const isSending = sendingRequests[peerId];
 
               return (
@@ -597,20 +626,38 @@ const DiscoverTab = ({ onInspectPeer }) => {
                   <button
                     type="button"
                     className={`primary-button dash-peer-btn ${
-                      requestSent ? "connection-request-sent" : ""
+                      requestSent || isConnected || hasIncoming
+                        ? "connection-request-sent"
+                        : ""
                     }`}
                     onClick={() => handleConnect(peerId)}
-                    disabled={!peerId || requestSent || isSending}
+                    disabled={
+                      !peerId ||
+                      requestSent ||
+                      isConnected ||
+                      hasIncoming ||
+                      isSending
+                    }
                   >
                     {isSending ? (
                       <>
                         <Loader2 size={15} className="login-spinner" />
                         Sending...
                       </>
+                    ) : isConnected ? (
+                      <>
+                        <CheckCircle2 size={15} />
+                        Connected
+                      </>
                     ) : requestSent ? (
                       <>
                         <CheckCircle2 size={15} />
                         Request Sent
+                      </>
+                    ) : hasIncoming ? (
+                      <>
+                        <CheckCircle2 size={15} />
+                        Requested You
                       </>
                     ) : (
                       <>
