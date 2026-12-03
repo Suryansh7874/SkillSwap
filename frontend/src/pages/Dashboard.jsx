@@ -348,6 +348,8 @@ const getNotificationTargetTab = (type) => {
    MAIN DASHBOARD
 ========================================= */
 
+
+
 const Dashboard = () => {
   const { isDark, toggleTheme } = useTheme();
   const { user, logout, updateUser } = useAuth();
@@ -871,7 +873,8 @@ useEffect(() => {
 
         {/* WELCOME BANNER */}
 
-        <div className="dash-hero">
+       {activeTab === "overview" && (
+  <div className="dash-hero">
 
           <div className="dash-hero-copy">
 
@@ -932,9 +935,10 @@ useEffect(() => {
               <small>peer listings</small>
             </div>
 
-          </div>
+                  </div>
         </div>
-
+       )}
+       
         {/* GLOBAL ERROR */}
 
         {actionError && (

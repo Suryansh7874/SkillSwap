@@ -1,28 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  AlertCircle,
-  ArrowRight,
-  Award,
-  BookOpen,
-  CalendarCheck,
-  CalendarClock,
-  CheckCircle2,
-  Circle,
-  Clock3,
-  Compass,
-  Layers,
-  Loader2,
-  Map as MapIcon,
-  RefreshCw,
-  Rocket,
-  ShieldCheck,
-  Sparkles,
-  Star,
-  Target,
-  UserPlus,
-  Users,
-  Wand2,
+  AlertCircle, ArrowRight, Award, BookOpen, CalendarCheck,
+  CalendarClock, CheckCircle2, Circle, Clock3, Compass,
+  Layers, Loader2, Map as MapIcon, RefreshCw, Rocket,
+  ShieldCheck, Sparkles, Star, Target, UserPlus, Users, Wand2,
 } from "lucide-react";
+
 import {
   generateLearningRoadmap,
   getAIStatus,
@@ -34,30 +18,29 @@ import {
   saveLearningRoadmap,
   toggleRoadmapMilestone,
 } from "../../services/aiService";
+
 import { sendConnectionRequest } from "../../services/connectionService";
 import "./AICoachTab.css";
 
-const AI_SUBTABS = [
-  { id: "matches", label: "Smart Skill Matching", icon: Sparkles },
+const SUBTABS = [
+  { id: "matches", label: "Smart Matches", icon: Sparkles },
   { id: "recommendations", label: "For You", icon: Compass },
-  { id: "roadmap", label: "Roadmap Generator", icon: MapIcon },
+  { id: "roadmap", label: "Learning Roadmap", icon: MapIcon },
   { id: "sessions", label: "Smart Sessions", icon: CalendarClock },
 ];
 
-const SUGGESTED_ROADMAP_SKILLS = [
-  "React",
-  "Node.js",
-  "Python",
-  "Machine Learning",
-  "UI/UX Design",
-  "JavaScript",
-  "TypeScript",
-  "Public Speaking",
+const SUGGESTED_SKILLS = [
+  "React", "Node.js", "Python", "Machine Learning",
+  "UI/UX Design", "JavaScript", "TypeScript", "Public Speaking",
 ];
 
-const formatSlotDateTime = (isoString) => {
-  if (!isoString) return "";
-  const date = new Date(isoString);
+const errorMessage = (err, fallback) =>
+  err?.response?.data?.message || err?.message || fallback;
+
+const formatDate = (value) => {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
   return date.toLocaleString("en-IN", {
     weekday: "short",
     day: "2-digit",
@@ -66,6 +49,80 @@ const formatSlotDateTime = (isoString) => {
     minute: "2-digit",
   });
 };
+
+function DonutChart({ title, segments, centerLabel }) {
+  const total = segments.reduce((sum, item) => sum + item.value, 0);
+  let offset = 0;
+
+  const gradient = segments.map((item) => {
+    const start = offset;
+    const percent = total ? (item.value / total) * 100 : 0;
+    offset += percent;
+    return `${item.color} ${start}% ${offset}%`;
+  }).join(", ");
+
+  return (
+    <article className="ai-chart-card">
+      <h4>{title}</h4>
+      <div className="ai-donut-layout">
+        <div
+          className="ai-donut-chart"
+          style={{
+            background: total ? `conic-gradient(${gradient})` : "#e9e3dc",
+          }}
+        >
+          <div className="ai-donut-hole">
+            <strong>{total}</strong>
+            <span>{centerLabel}</span>
+          </div>
+        </div>
+        <div className="ai-donut-legend">
+          {segments.map((item) => (
+            <div className="ai-donut-legend-item" key={item.label}>
+              <span className="ai-donut-dot" style={{ background: item.color }} />
+              <span>{item.label}</span>
+              <strong>{item.value}</strong>
+            </div>
+          ))}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function BarChart({ title, items, emptyLabel = "No data available yet" }) {
+  return (
+    <article className="ai-chart-card">
+      <h4>{title}</h4>
+      {items.length ? (
+        <div className="ai-dynamic-chart">
+          {items.map((item, index) => {
+            const value = Math.min(100, Math.max(0, Number(item.value) || 0));
+            return (
+              <div className="ai-dynamic-bar-row" key={`${item.label}-${index}`}>
+                <div className="ai-dynamic-bar-info">
+                  <span title={item.label}>{item.label}</span>
+                  <strong>{value}%</strong>
+                </div>
+                <div className="ai-dynamic-bar-track">
+                  <div
+                    className="ai-dynamic-bar-fill"
+                    style={{ width: `${value}%`, animationDelay: `${index * 80}ms` }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="ai-chart-empty">
+          <Layers size={24} />
+          <span>{emptyLabel}</span>
+        </div>
+      )}
+    </article>
+  );
+}
 
 export default function AICoachTab({
   skills = [],
@@ -78,14 +135,17 @@ export default function AICoachTab({
   onConnectionsChanged,
 }) {
   const setSection = useCallback(
-    (nextSection) => {
-      if (onSectionChange) onSectionChange(nextSection);
-    },
+    (next) => onSectionChange?.(next),
     [onSectionChange]
   );
+
+  const learnSkills = useMemo(
+    () => skills.filter((skill) => skill.skillType === "LEARN"),
+    [skills]
+  );
+
   const [aiStatus, setAiStatus] = useState(null);
 
-  // 1. Smart Skill Matching state
   const [matchFilter, setMatchFilter] = useState("ALL");
   const [matches, setMatches] = useState([]);
   const [matchesLoading, setMatchesLoading] = useState(true);
@@ -93,7 +153,6 @@ export default function AICoachTab({
   const [connectingIds, setConnectingIds] = useState({});
   const [sentIds, setSentIds] = useState({});
 
-  // 2. Personalized Recommendations state
   const [recommendations, setRecommendations] = useState(null);
   const [recsLoading, setRecsLoading] = useState(true);
   const [recsError, setRecsError] = useState("");
@@ -102,8 +161,6 @@ export default function AICoachTab({
   const [joiningGroupId, setJoiningGroupId] = useState("");
   const [joinedGroupIds, setJoinedGroupIds] = useState({});
 
-  // 3. Learning Roadmap Generator state
-  const learnSkills = skills.filter((s) => s.skillType === "LEARN");
   const [roadmapForm, setRoadmapForm] = useState({
     skillName: learnSkills[0]?.skill?.name || "React",
     currentLevel: learnSkills[0]?.proficiency || "BEGINNER",
@@ -112,6 +169,7 @@ export default function AICoachTab({
     targetWeeks: 6,
     goal: "",
   });
+
   const [generatedRoadmap, setGeneratedRoadmap] = useState(null);
   const [generatingRoadmap, setGeneratingRoadmap] = useState(false);
   const [savingRoadmap, setSavingRoadmap] = useState(false);
@@ -121,37 +179,54 @@ export default function AICoachTab({
   const [progressLoading, setProgressLoading] = useState(true);
   const [togglingMilestoneId, setTogglingMilestoneId] = useState("");
 
-  // 4. Smart Session Recommendations state
   const [sessionRecs, setSessionRecs] = useState(null);
   const [sessionRecsLoading, setSessionRecsLoading] = useState(true);
   const [sessionRecsError, setSessionRecsError] = useState("");
 
-  const loadSmartMatches = useCallback(async (typeFilter) => {
+  const sessionItems = sessionRecs?.recommendations || [];
+
+  const providerLabel =
+    aiStatus?.provider === "gemini"
+      ? "Gemini AI Active"
+      : aiStatus?.provider === "openai"
+        ? "OpenAI Active"
+        : "Smart Local AI Engine";
+
+  const roadmapAverage = savedProgressList.length
+    ? Math.round(
+        savedProgressList.reduce(
+          (sum, item) => sum + Math.min(100, Math.max(0, Number(item.progressPercentage) || 0)),
+          0
+        ) / savedProgressList.length
+      )
+    : 0;
+
+  const completedRoadmaps = savedProgressList.filter(
+    (item) => Number(item.progressPercentage) >= 100
+  ).length;
+
+  const activeRoadmaps = savedProgressList.length - completedRoadmaps;
+
+  const loadSmartMatches = useCallback(async (typeFilter = matchFilter) => {
     setMatchesLoading(true);
     setMatchesError("");
     try {
-      const res = await getSmartMatches({ type: typeFilter });
-      setMatches(res.data || []);
+      const response = await getSmartMatches({ type: typeFilter });
+      setMatches(Array.isArray(response?.data) ? response.data : []);
     } catch (err) {
-      setMatchesError(
-        err.response?.data?.message || "Failed to load smart skill matches."
-      );
+      setMatchesError(errorMessage(err, "Failed to load smart matches."));
     } finally {
       setMatchesLoading(false);
     }
-  }, []);
+  }, [matchFilter]);
 
   const loadRecommendations = useCallback(async () => {
     setRecsLoading(true);
     setRecsError("");
     try {
-      const data = await getPersonalizedRecommendations();
-      setRecommendations(data);
+      setRecommendations(await getPersonalizedRecommendations());
     } catch (err) {
-      setRecsError(
-        err.response?.data?.message ||
-          "Failed to load personalized recommendations."
-      );
+      setRecsError(errorMessage(err, "Failed to load recommendations."));
     } finally {
       setRecsLoading(false);
     }
@@ -160,9 +235,10 @@ export default function AICoachTab({
   const loadSavedProgress = useCallback(async () => {
     setProgressLoading(true);
     try {
-      const list = await getMyLearningProgress();
-      setSavedProgressList(list);
-    } catch {
+      const data = await getMyLearningProgress();
+      setSavedProgressList(Array.isArray(data) ? data : []);
+    } catch (err) {
+      console.error("Unable to load learning progress:", err);
       setSavedProgressList([]);
     } finally {
       setProgressLoading(false);
@@ -173,13 +249,9 @@ export default function AICoachTab({
     setSessionRecsLoading(true);
     setSessionRecsError("");
     try {
-      const data = await getSmartSessionRecommendations();
-      setSessionRecs(data);
+      setSessionRecs(await getSmartSessionRecommendations());
     } catch (err) {
-      setSessionRecsError(
-        err.response?.data?.message ||
-          "Failed to load smart session recommendations."
-      );
+      setSessionRecsError(errorMessage(err, "Failed to load session recommendations."));
     } finally {
       setSessionRecsLoading(false);
     }
@@ -188,62 +260,34 @@ export default function AICoachTab({
   useEffect(() => {
     let active = true;
 
-    getAIStatus()
-      .then((data) => {
+    Promise.allSettled([
+      getAIStatus().then((data) => {
         if (active) setAiStatus(data);
-      })
-      .catch(() => {
+      }).catch(() => {
         if (active) setAiStatus({ configured: false, provider: "local-engine" });
-      });
-
-    getPersonalizedRecommendations()
-      .then((data) => {
-        if (active) {
-          setRecsError("");
-          setRecommendations(data);
-        }
-      })
-      .catch((err) => {
-        if (active) {
-          setRecsError(
-            err.response?.data?.message ||
-              "Failed to load personalized recommendations."
-          );
-        }
-      })
-      .finally(() => {
+      }),
+      getPersonalizedRecommendations().then((data) => {
+        if (active) setRecommendations(data);
+      }).catch((err) => {
+        if (active) setRecsError(errorMessage(err, "Failed to load recommendations."));
+      }).finally(() => {
         if (active) setRecsLoading(false);
-      });
-
-    getMyLearningProgress()
-      .then((list) => {
-        if (active) setSavedProgressList(list);
-      })
-      .catch(() => {
+      }),
+      getMyLearningProgress().then((data) => {
+        if (active) setSavedProgressList(Array.isArray(data) ? data : []);
+      }).catch(() => {
         if (active) setSavedProgressList([]);
-      })
-      .finally(() => {
+      }).finally(() => {
         if (active) setProgressLoading(false);
-      });
-
-    getSmartSessionRecommendations()
-      .then((data) => {
-        if (active) {
-          setSessionRecsError("");
-          setSessionRecs(data);
-        }
-      })
-      .catch((err) => {
-        if (active) {
-          setSessionRecsError(
-            err.response?.data?.message ||
-              "Failed to load smart session recommendations."
-          );
-        }
-      })
-      .finally(() => {
+      }),
+      getSmartSessionRecommendations().then((data) => {
+        if (active) setSessionRecs(data);
+      }).catch((err) => {
+        if (active) setSessionRecsError(errorMessage(err, "Failed to load session recommendations."));
+      }).finally(() => {
         if (active) setSessionRecsLoading(false);
-      });
+      }),
+    ]);
 
     return () => {
       active = false;
@@ -252,20 +296,15 @@ export default function AICoachTab({
 
   useEffect(() => {
     let active = true;
+    setMatchesLoading(true);
+    setMatchesError("");
 
     getSmartMatches({ type: matchFilter })
-      .then((res) => {
-        if (active) {
-          setMatchesError("");
-          setMatches(res.data || []);
-        }
+      .then((response) => {
+        if (active) setMatches(Array.isArray(response?.data) ? response.data : []);
       })
       .catch((err) => {
-        if (active) {
-          setMatchesError(
-            err.response?.data?.message || "Failed to load smart skill matches."
-          );
-        }
+        if (active) setMatchesError(errorMessage(err, "Failed to load smart matches."));
       })
       .finally(() => {
         if (active) setMatchesLoading(false);
@@ -278,15 +317,21 @@ export default function AICoachTab({
 
   const handleConnect = async (receiverId) => {
     if (!receiverId || connectingIds[receiverId]) return;
+
     setConnectingIds((prev) => ({ ...prev, [receiverId]: true }));
     try {
       await sendConnectionRequest(receiverId);
       setSentIds((prev) => ({ ...prev, [receiverId]: true }));
-      if (onConnectionsChanged) onConnectionsChanged();
-    } catch (err) {
-      setMatchesError(
-        err.response?.data?.message || "Unable to send connection request."
+      await Promise.resolve(onConnectionsChanged?.());
+      setMatches((prev) =>
+        prev.map((match) =>
+          match.user?.userId === receiverId
+            ? { ...match, connectionStatus: "PENDING_SENT" }
+            : match
+        )
       );
+    } catch (err) {
+      setMatchesError(errorMessage(err, "Unable to send connection request."));
     } finally {
       setConnectingIds((prev) => ({ ...prev, [receiverId]: false }));
     }
@@ -303,11 +348,9 @@ export default function AICoachTab({
         proficiency: "BEGINNER",
       });
       setAddedSkills((prev) => ({ ...prev, [skill.name]: true }));
-      loadSmartMatches(matchFilter);
+      await loadSmartMatches(matchFilter);
     } catch (err) {
-      setRecsError(
-        err.response?.data?.message || `Could not add ${skill.name}.`
-      );
+      setRecsError(errorMessage(err, `Could not add ${skill.name}.`));
     } finally {
       setAddingSkillName("");
     }
@@ -320,24 +363,25 @@ export default function AICoachTab({
       await requestJoinGroup(groupId);
       setJoinedGroupIds((prev) => ({ ...prev, [groupId]: true }));
     } catch (err) {
-      setRecsError(
-        err.response?.data?.message || "Could not send group join request."
-      );
+      setRecsError(errorMessage(err, "Could not send group join request."));
     } finally {
       setJoiningGroupId("");
     }
   };
 
-  const handleGenerateRoadmap = async (e, overrideSkillName = null) => {
-    if (e) e.preventDefault();
-    const skillName = (overrideSkillName || roadmapForm.skillName).trim();
+  const handleGenerateRoadmap = async (event, overrideSkill, overrideGoal) => {
+    event?.preventDefault();
+    const skillName = (overrideSkill || roadmapForm.skillName).trim();
+
     if (skillName.length < 2) {
-      setRoadmapError("Please enter a skill name (at least 2 characters).");
+      setRoadmapError("Please enter a skill name with at least 2 characters.");
       return;
     }
 
+    const goal = (overrideGoal ?? roadmapForm.goal).trim();
     setRoadmapError("");
     setRoadmapSavedMsg("");
+    setGeneratedRoadmap(null);
     setGeneratingRoadmap(true);
 
     try {
@@ -347,13 +391,11 @@ export default function AICoachTab({
         targetLevel: roadmapForm.targetLevel,
         weeklyHours: Number(roadmapForm.weeklyHours) || 5,
         targetWeeks: Number(roadmapForm.targetWeeks) || 6,
-        goal: roadmapForm.goal.trim() || undefined,
+        goal: goal || undefined,
       });
       setGeneratedRoadmap(data);
     } catch (err) {
-      setRoadmapError(
-        err.response?.data?.message || "Failed to generate learning roadmap."
-      );
+      setRoadmapError(errorMessage(err, "Failed to generate roadmap."));
     } finally {
       setGeneratingRoadmap(false);
     }
@@ -361,37 +403,45 @@ export default function AICoachTab({
 
   const handleSaveRoadmap = async () => {
     if (!generatedRoadmap || savingRoadmap) return;
+
+    const existing = savedProgressList.find(
+      (item) => item.skill?.name?.trim().toLowerCase() ===
+        generatedRoadmap.skillName?.trim().toLowerCase()
+    );
+
+    if (existing && !window.confirm(
+      `A roadmap for ${generatedRoadmap.skillName} already exists. Replace it and reset its progress?`
+    )) return;
+
+    const milestones = (generatedRoadmap.phases || []).flatMap((phase) =>
+      (phase.milestones || []).map((milestone) => ({
+        title: `Phase ${phase.phaseNumber}: ${milestone.title}`.slice(0, 150),
+        description: `${milestone.description || ""} Deliverable: ${milestone.deliverable || "Practice project"}`.slice(0, 500),
+      }))
+    );
+
+    if (milestones.length < 1 || milestones.length > 20) {
+      setRoadmapError("A saved roadmap must contain between 1 and 20 milestones.");
+      return;
+    }
+
     setSavingRoadmap(true);
     setRoadmapError("");
     setRoadmapSavedMsg("");
 
-    const flatMilestones = generatedRoadmap.phases.flatMap((phase) =>
-      phase.milestones.map((m) => ({
-        title: `Phase ${phase.phaseNumber}: ${m.title}`.slice(0, 150),
-        description: `${m.description} Deliverable: ${m.deliverable}`.slice(
-          0,
-          500
-        ),
-      }))
-    );
-
     try {
       await saveLearningRoadmap({
         skillName: generatedRoadmap.skillName,
-        learningGoal: generatedRoadmap.goal,
+        learningGoal: generatedRoadmap.goal || `Learn ${generatedRoadmap.skillName}`,
         currentLevel: generatedRoadmap.currentLevel,
         targetLevel: generatedRoadmap.targetLevel,
         estimatedWeeks: generatedRoadmap.estimatedWeeks,
-        milestones: flatMilestones,
+        milestones,
       });
-      setRoadmapSavedMsg(
-        `Saved "${generatedRoadmap.skillName}" roadmap with ${flatMilestones.length} milestones to your tracker!`
-      );
+      setRoadmapSavedMsg(`Your ${generatedRoadmap.skillName} roadmap was saved successfully.`);
       await loadSavedProgress();
     } catch (err) {
-      setRoadmapError(
-        err.response?.data?.message || "Failed to save roadmap."
-      );
+      setRoadmapError(errorMessage(err, "Failed to save roadmap."));
     } finally {
       setSavingRoadmap(false);
     }
@@ -400,276 +450,243 @@ export default function AICoachTab({
   const handleToggleMilestone = async (milestoneId) => {
     if (togglingMilestoneId) return;
     setTogglingMilestoneId(milestoneId);
+    setRoadmapError("");
     try {
       const updated = await toggleRoadmapMilestone(milestoneId);
       setSavedProgressList((prev) =>
-        prev.map((p) => (p.progressId === updated.progressId ? updated : p))
+        prev.map((item) => item.progressId === updated.progressId ? updated : item)
       );
     } catch (err) {
-      setRoadmapError(
-        err.response?.data?.message || "Could not update milestone."
-      );
+      setRoadmapError(errorMessage(err, "Could not update milestone."));
     } finally {
       setTogglingMilestoneId("");
     }
   };
 
   const jumpToRoadmapForSkill = (skillName) => {
-    setRoadmapForm((prev) => ({
-      ...prev,
-      skillName,
-      goal: `Master ${skillName} through structured milestones and peer swaps`,
-    }));
+    const goal = `Master ${skillName} through structured milestones and peer swaps`;
+    setRoadmapForm((prev) => ({ ...prev, skillName, goal }));
+    setGeneratedRoadmap(null);
+    setRoadmapError("");
+    setRoadmapSavedMsg("");
     setSection("roadmap");
-    handleGenerateRoadmap(null, skillName);
+    handleGenerateRoadmap(null, skillName, goal);
   };
 
-  const providerLabel =
-    aiStatus?.provider === "gemini"
-      ? "Gemini AI Active"
-      : aiStatus?.provider === "openai"
-        ? "OpenAI Active"
-        : "Smart Local AI Engine";
+  const analytics = useMemo(() => {
+    if (section === "matches") {
+      return matches.slice(0, 5).map((match, index) => ({
+        label: match.user?.name || `Peer ${index + 1}`,
+        value: Number(match.matchScore) || 0,
+      }));
+    }
+
+    if (section === "recommendations") {
+      return (recommendations?.recommendedSkills || []).slice(0, 5).map((skill) => ({
+        label: skill.name,
+        value: Number(skill.confidenceScore) || 0,
+      }));
+    }
+
+    if (section === "roadmap") {
+      return savedProgressList.slice(0, 5).map((item) => ({
+        label: item.skill?.name || "Learning path",
+        value: Number(item.progressPercentage) || 0,
+      }));
+    }
+
+    return sessionItems.slice(0, 5).map((item) => ({
+      label: item.focusSkill || item.title || "Session",
+      value: Number(item.fitScore) || 0,
+    }));
+  }, [section, matches, recommendations, savedProgressList, sessionItems]);
+
+  const sessionReady = sessionItems.filter((item) => item.canScheduleNow).length;
+  const sessionNeedsConnection = sessionItems.filter(
+    (item) => !item.canScheduleNow && item.requiresConnection
+  ).length;
+  const sessionOther = Math.max(0, sessionItems.length - sessionReady - sessionNeedsConnection);
+  const sessionHigh = sessionItems.filter((item) => Number(item.fitScore) >= 80).length;
+  const sessionMedium = sessionItems.filter(
+    (item) => Number(item.fitScore) >= 60 && Number(item.fitScore) < 80
+  ).length;
+  const sessionLow = sessionItems.filter((item) => Number(item.fitScore) < 60).length;
 
   return (
-    <div className="ai-hub">
-      {/* HERO BANNER */}
-      <div className="ai-hero-banner">
-        <div className="ai-hero-copy">
-          <div className="section-kicker">SKILLSWAP INTELLIGENCE</div>
-          <h2>AI Learning Coach &amp; Smart Matching</h2>
-          <p>
-            Discover high-fit peer swaps, personalized skill recommendations,
-            custom week-by-week learning roadmaps, and conflict-free session
-            slots tailored to your profile.
-          </p>
+    <div className="ai-coach-page">
+      <header className="ai-coach-header">
+        <div>
+          <div className="ai-eyebrow"><Sparkles size={14} /> YOUR PERSONAL LEARNING ASSISTANT</div>
+          <h2>AI Coach <span>Hub</span></h2>
+          <p>Discover peers, build learning paths, and turn your goals into progress.</p>
         </div>
-
-        <div className="ai-engine-pill" title="Active AI backend engine">
-          <span className="ai-engine-dot" />
-          <Wand2 size={15} />
-          <span>{providerLabel}</span>
+        <div className="ai-provider-status">
+          <span className="ai-status-indicator" />
+          <div>
+            <strong>{providerLabel}</strong>
+            <small>{aiStatus?.configured === false ? "Fallback mode" : "Ready to assist"}</small>
+          </div>
         </div>
-      </div>
+      </header>
 
-      {/* SUB-NAVIGATION */}
-      <nav className="ai-subnav" aria-label="AI features">
-        {AI_SUBTABS.map((tab) => {
-          const Icon = tab.icon;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              className={`ai-subnav-btn ${section === tab.id ? "active" : ""}`}
-              onClick={() => setSection(tab.id)}
-            >
-              <Icon size={15} />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
+      <nav className="ai-subtabs" aria-label="AI Coach sections">
+        {SUBTABS.map(({ id, label, icon: Icon }) => (
+          <button
+            type="button"
+            key={id}
+            className={section === id ? "active" : ""}
+            onClick={() => setSection(id)}
+          >
+            <Icon size={17} />
+            {label}
+          </button>
+        ))}
       </nav>
 
-      {/* =========================================
-          1. SMART SKILL MATCHING
-      ========================================= */}
+      <section className="ai-analytics-grid">
+        {section === "roadmap" && (
+          <div className="ai-mini-stat">
+            <span>Average progress</span>
+            <strong>{roadmapAverage}%</strong>
+          </div>
+        )}
+        {section === "roadmap" && (
+          <div className="ai-mini-stat">
+            <span>Active roadmaps</span>
+            <strong>{activeRoadmaps}</strong>
+          </div>
+        )}
+        {section === "roadmap" && (
+          <div className="ai-mini-stat">
+            <span>Completed</span>
+            <strong>{completedRoadmaps}</strong>
+          </div>
+        )}
+
+        {section === "sessions" ? (
+          <>
+            <DonutChart
+              title="Session Availability"
+              centerLabel="Sessions"
+              segments={[
+                { label: "Ready to schedule", value: sessionReady, color: "#F47721" },
+                { label: "Needs connection", value: sessionNeedsConnection, color: "#FFC247" },
+                { label: "Other suggestions", value: sessionOther, color: "#A9A29B" },
+              ]}
+            />
+            <DonutChart
+              title="Compatibility Levels"
+              centerLabel="Matches"
+              segments={[
+                { label: "High fit", value: sessionHigh, color: "#F47721" },
+                { label: "Medium fit", value: sessionMedium, color: "#FFC247" },
+                { label: "Low fit", value: sessionLow, color: "#A9A29B" },
+              ]}
+            />
+          </>
+        ) : (
+          <BarChart
+            title={
+              section === "matches" ? "Peer Compatibility" :
+              section === "recommendations" ? "Recommendation Confidence" :
+              "Roadmap Progress"
+            }
+            items={analytics}
+          />
+        )}
+      </section>
+
       {section === "matches" && (
         <section className="ai-hub">
           <div className="ai-section-head">
             <div>
+              <span className="ai-eyebrow">PEER DISCOVERY</span>
               <h3>Smart Skill Matches</h3>
-              <p>
-                Ranked by skill synergy, semantic overlap, proficiency fit,
-                weekly availability, and peer trust signals.
-              </p>
+              <p>Find people whose skills, goals, and availability complement yours.</p>
             </div>
-
-            <div className="dash-filter-chips" role="group" aria-label="Match type">
-              <button
-                type="button"
-                className={matchFilter === "ALL" ? "active" : ""}
-                onClick={() => setMatchFilter("ALL")}
-              >
-                All Smart Matches
-              </button>
-              <button
-                type="button"
-                className={matchFilter === "MUTUAL" ? "active" : ""}
-                onClick={() => setMatchFilter("MUTUAL")}
-              >
-                Mutual Swaps Only
-              </button>
+            <div className="dash-filter-chips">
+              <button className={matchFilter === "ALL" ? "active" : ""} onClick={() => setMatchFilter("ALL")}>All Matches</button>
+              <button className={matchFilter === "MUTUAL" ? "active" : ""} onClick={() => setMatchFilter("MUTUAL")}>Mutual Swaps</button>
             </div>
           </div>
 
-          {matchesError && (
-            <div className="login-alert" role="alert">
-              <AlertCircle size={16} />
-              <span>{matchesError}</span>
-            </div>
-          )}
+          {matchesError && <div className="login-alert"><AlertCircle size={16} />{matchesError}</div>}
 
           {matchesLoading ? (
-            <div className="dash-card dash-loading-card">
-              <Loader2 size={22} className="login-spinner" />
-              <span>Analyzing skill compatibility and schedules...</span>
-            </div>
+            <div className="ai-loading"><Loader2 className="login-spinner" /> Analyzing skill compatibility...</div>
           ) : matches.length === 0 ? (
-            <div className="dash-card dash-empty-box">
+            <div className="ai-empty-state">
+              <Users size={30} />
               <h3>No smart matches yet</h3>
-              <p>
-                Add skills you want to learn or can teach in &ldquo;My Skills&rdquo; to
-                unlock AI-ranked peer matching.
-              </p>
-              {onNavigateTab && (
-                <button
-                  type="button"
-                  className="primary-button"
-                  onClick={() => onNavigateTab("overview")}
-                >
-                  Add My Skills <ArrowRight size={15} />
-                </button>
-              )}
+              <p>Add skills you want to learn or can teach to unlock peer matching.</p>
+              {onNavigateTab && <button className="primary-button" onClick={() => onNavigateTab("overview")}>Add My Skills <ArrowRight size={15} /></button>}
             </div>
           ) : (
             <div className="ai-grid-2">
               {matches.map((match) => {
                 const peer = match.user;
-                const isSent =
-                  sentIds[peer.userId] ||
-                  match.connectionStatus === "PENDING_SENT";
+                if (!peer?.userId) return null;
+                const isSent = sentIds[peer.userId] || match.connectionStatus === "PENDING_SENT";
                 const isConnected = match.connectionStatus === "CONNECTED";
 
                 return (
                   <article className="ai-match-card" key={peer.userId}>
                     <div className="ai-match-top">
                       <div className="ai-match-identity">
-                        <div className="dash-avatar dash-avatar-fallback">
-                          {peer.profilePicture ? (
-                            <img src={peer.profilePicture} alt={peer.name} />
-                          ) : (
-                            peer.name?.charAt(0)?.toUpperCase() || "S"
-                          )}
+                        <div className="ai-avatar">
+                          {peer.profilePicture ? <img src={peer.profilePicture} alt={peer.name} /> : peer.name?.charAt(0)?.toUpperCase() || "S"}
                         </div>
                         <div>
                           <h4>{peer.name}</h4>
-                          <small>
-                            {[peer.college, peer.department]
-                              .filter(Boolean)
-                              .join(" · ") || "SkillSwap Peer"}
-                          </small>
+                          <small>{[peer.college, peer.department].filter(Boolean).join(" · ") || "SkillSwap Peer"}</small>
                         </div>
                       </div>
-
-                      <span className="ai-score-badge">
-                        <Sparkles size={13} />
-                        {match.matchScore}% Match
-                      </span>
+                      <span className="ai-score-badge"><Sparkles size={13} /> {match.matchScore}% Match</span>
                     </div>
 
                     <div className="ai-badge-row">
-                      {match.matchType === "MUTUAL" && (
-                        <span className="ai-pill mutual">Mutual Swap</span>
-                      )}
-                      {match.theyCanTeachMe.map((s) => (
-                        <span className="ai-pill" key={`teach-${s.skillId}`}>
-                          Teaches {s.skillName}
-                          {s.verified && (
-                            <ShieldCheck size={12} color="#2563eb" />
-                          )}
+                      {match.matchType === "MUTUAL" && <span className="ai-pill mutual">Mutual Swap</span>}
+                      {(match.theyCanTeachMe || []).map((skill) => (
+                        <span className="ai-pill" key={`teach-${skill.skillId}`}>
+                          Teaches {skill.skillName}
+                          {skill.verified && <ShieldCheck size={12} />}
                         </span>
                       ))}
-                      {match.iCanTeachThem.map((s) => (
-                        <span className="ai-pill" key={`learn-${s.skillId}`}>
-                          Wants {s.skillName}
-                        </span>
+                      {(match.iCanTeachThem || []).map((skill) => (
+                        <span className="ai-pill" key={`learn-${skill.skillId}`}>Wants {skill.skillName}</span>
                       ))}
-                      {match.averageRating !== null && (
-                        <span className="ai-pill verified">
-                          <Star size={12} /> {match.averageRating} (
-                          {match.reviewCount})
-                        </span>
-                      )}
+                      {match.averageRating != null && <span className="ai-pill verified"><Star size={12} /> {match.averageRating} ({match.reviewCount})</span>}
                     </div>
 
-                    <ul className="ai-reasons-list">
-                      {match.matchReasons.slice(0, 3).map((reason, i) => (
-                        <li key={i}>
-                          <CheckCircle2 size={14} />
-                          <span>{reason}</span>
-                        </li>
-                      ))}
-                    </ul>
+                    {(match.matchReasons || []).length > 0 && (
+                      <ul className="ai-reasons-list">
+                        {match.matchReasons.slice(0, 3).map((reason, index) => (
+                          <li key={index}><CheckCircle2 size={14} />{reason}</li>
+                        ))}
+                      </ul>
+                    )}
 
                     <div className="ai-breakdown-bars">
-                      <div className="ai-breakdown-item">
-                        <span>Synergy</span>
-                        <strong>
-                          {match.compatibilityBreakdown.skillSynergy}/50
-                        </strong>
-                      </div>
-                      <div className="ai-breakdown-item">
-                        <span>Level Fit</span>
-                        <strong>
-                          {match.compatibilityBreakdown.proficiencyFit}/18
-                        </strong>
-                      </div>
-                      <div className="ai-breakdown-item">
-                        <span>Schedule</span>
-                        <strong>
-                          {match.compatibilityBreakdown.scheduleOverlap}/14
-                        </strong>
-                      </div>
-                      <div className="ai-breakdown-item">
-                        <span>Trust</span>
-                        <strong>
-                          {match.compatibilityBreakdown.trustScore}/12
-                        </strong>
-                      </div>
+                      {[
+                        ["Skill synergy", match.compatibilityBreakdown?.skillSynergy, 50],
+                        ["Level fit", match.compatibilityBreakdown?.proficiencyFit, 18],
+                        ["Schedule", match.compatibilityBreakdown?.scheduleOverlap, 14],
+                        ["Trust", match.compatibilityBreakdown?.trustScore, 12],
+                      ].map(([label, value, max]) => (
+                        <div className="ai-breakdown-item" key={label}>
+                          <span>{label}</span><strong>{value ?? 0}/{max}</strong>
+                        </div>
+                      ))}
                     </div>
 
                     <div className="ai-card-actions">
+                      <button className="secondary-button" onClick={() => onInspectPeer?.(peer.userId)}>View Profile</button>
                       <button
-                        type="button"
-                        className="secondary-button"
-                        onClick={() =>
-                          onInspectPeer && onInspectPeer(peer.userId)
-                        }
-                      >
-                        View Profile
-                      </button>
-
-                      <button
-                        type="button"
                         className="primary-button"
-                        disabled={
-                          isConnected ||
-                          isSent ||
-                          connectingIds[peer.userId]
-                        }
+                        disabled={isConnected || isSent || connectingIds[peer.userId]}
                         onClick={() => handleConnect(peer.userId)}
                       >
-                        {connectingIds[peer.userId] ? (
-                          <>
-                            <Loader2 size={14} className="login-spinner" />
-                            Sending...
-                          </>
-                        ) : isConnected ? (
-                          <>
-                            <CheckCircle2 size={14} />
-                            Connected
-                          </>
-                        ) : isSent ? (
-                          <>
-                            <CheckCircle2 size={14} />
-                            Request Sent
-                          </>
-                        ) : (
-                          <>
-                            <UserPlus size={14} />
-                            Connect
-                          </>
-                        )}
+                        {connectingIds[peer.userId] ? "Sending..." : isConnected ? "Connected" : isSent ? "Request Sent" : <><UserPlus size={14} /> Connect</>}
                       </button>
                     </div>
                   </article>
@@ -680,854 +697,322 @@ export default function AICoachTab({
         </section>
       )}
 
-      {/* =========================================
-          2. PERSONALIZED RECOMMENDATIONS
-      ========================================= */}
       {section === "recommendations" && (
         <section className="ai-hub">
           <div className="ai-section-head">
             <div>
+              <span className="ai-eyebrow">CURATED FOR YOUR GROWTH</span>
               <h3>Personalized Recommendations</h3>
-              <p>
-                Skills, peers, study groups, and next steps curated from your
-                activity and skill graph.
-              </p>
+              <p>Explore skills, study groups, mentors, and practical next steps.</p>
             </div>
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={loadRecommendations}
-              disabled={recsLoading}
-            >
-              <RefreshCw
-                size={14}
-                className={recsLoading ? "login-spinner" : ""}
-              />
-              Refresh
+            <button className="secondary-button" onClick={loadRecommendations} disabled={recsLoading}>
+              <RefreshCw size={14} className={recsLoading ? "login-spinner" : ""} /> Refresh
             </button>
           </div>
 
-          {recsError && (
-            <div className="login-alert" role="alert">
-              <AlertCircle size={16} />
-              <span>{recsError}</span>
-            </div>
-          )}
-
-          {recsLoading ? (
-            <div className="dash-card dash-loading-card">
-              <Loader2 size={22} className="login-spinner" />
-              <span>Building your personalized recommendations...</span>
-            </div>
-          ) : recommendations ? (
+          {recsError && <div className="login-alert"><AlertCircle size={16} />{recsError}</div>}
+          {recsLoading ? <div className="ai-loading"><Loader2 className="login-spinner" /> Preparing your recommendations...</div> : recommendations ? (
             <>
-              {/* AI INSIGHT BANNER */}
-              <div className="dash-card">
-                <div className="section-kicker">AI COACH INSIGHT</div>
-                <h3 style={{ margin: "6px 0" }}>
-                  {recommendations.profileInsights.headline}
-                </h3>
-                <p style={{ color: "var(--muted)", fontSize: "13.5px" }}>
-                  {recommendations.profileInsights.coachTip}
-                </p>
+              <div className="ai-insight-card">
+                <span className="ai-eyebrow">AI COACH INSIGHT</span>
+                <h3>{recommendations.profileInsights?.headline || "Your learning journey starts here"}</h3>
+                <p>{recommendations.profileInsights?.coachTip || "Explore recommended skills and learning opportunities."}</p>
               </div>
 
-              {/* NEXT BEST ACTIONS */}
-              {recommendations.nextBestActions?.length > 0 && (
+              {(recommendations.nextBestActions || []).length > 0 && (
                 <div>
-                  <h4 style={{ marginBottom: 10, fontSize: 15 }}>
-                    Next Best Actions
-                  </h4>
+                  <h4 className="ai-subsection-title">Your Next Best Actions</h4>
                   <div className="ai-grid-3">
                     {recommendations.nextBestActions.map((action) => (
                       <article className="ai-match-card" key={action.id}>
-                        <div className="ai-match-top">
-                          <span className="ai-score-badge">
-                            <Rocket size={12} />
-                            {action.priority}
-                          </span>
-                        </div>
-                        <h4 style={{ fontSize: 14.5 }}>{action.title}</h4>
-                        <p style={{ fontSize: 12.5, color: "var(--muted)" }}>
-                          {action.description}
-                        </p>
-                        <div className="ai-card-actions">
-                          <button
-                            type="button"
-                            className="secondary-button"
-                            onClick={() => {
-                              if (action.targetTab === "ai-coach") {
-                                setSection("roadmap");
-                              } else if (onNavigateTab) {
-                                onNavigateTab(action.targetTab);
-                              }
-                            }}
-                          >
-                            {action.ctaLabel} <ArrowRight size={14} />
-                          </button>
-                        </div>
+                        <span className="ai-score-badge"><Rocket size={12} /> {action.priority}</span>
+                        <h4>{action.title}</h4>
+                        <p>{action.description}</p>
+                        <button className="secondary-button" onClick={() => action.targetTab === "ai-coach" ? setSection("roadmap") : onNavigateTab?.(action.targetTab)}>
+                          {action.ctaLabel} <ArrowRight size={14} />
+                        </button>
                       </article>
                     ))}
                   </div>
                 </div>
               )}
 
-              {/* RECOMMENDED SKILLS */}
               <div>
-                <h4 style={{ marginBottom: 10, fontSize: 15 }}>
-                  Recommended Skills to Learn Next
-                </h4>
-                {recommendations.recommendedSkills.length === 0 ? (
-                  <div className="dash-card dash-empty-box">
-                    <p>Add a skill to unlock skill-graph recommendations.</p>
-                  </div>
+                <h4 className="ai-subsection-title">Recommended Skills to Learn</h4>
+                {(recommendations.recommendedSkills || []).length === 0 ? (
+                  <div className="ai-empty-state"><p>Add a skill to unlock skill-graph recommendations.</p></div>
                 ) : (
                   <div className="ai-grid-2">
-                    {recommendations.recommendedSkills.map((skill) => {
-                      const isAdded = addedSkills[skill.name];
-                      return (
-                        <article className="ai-match-card" key={skill.name}>
-                          <div className="ai-match-top">
-                            <div>
-                              <span className="ai-pill">{skill.category}</span>
-                              <h4 style={{ marginTop: 8, fontSize: 16 }}>
-                                {skill.name}
-                              </h4>
-                            </div>
-                            <span className="ai-score-badge">
-                              {skill.confidenceScore}% Fit
-                            </span>
-                          </div>
-                          <p style={{ fontSize: 13, color: "var(--muted)" }}>
-                            {skill.reason}
-                          </p>
-                          <div className="ai-badge-row">
-                            <span className="ai-pill">
-                              <Users size={12} /> {skill.availableMentorsCount}{" "}
-                              mentor{skill.availableMentorsCount === 1 ? "" : "s"}
-                            </span>
-                            <span className="ai-pill">
-                              <BookOpen size={12} /> {skill.learnersCount}{" "}
-                              learner{skill.learnersCount === 1 ? "" : "s"}
-                            </span>
-                          </div>
-                          <div className="ai-card-actions">
-                            <button
-                              type="button"
-                              className="secondary-button"
-                              onClick={() => jumpToRoadmapForSkill(skill.name)}
-                            >
-                              <MapIcon size={14} />
-                              Build Roadmap
-                            </button>
-                            <button
-                              type="button"
-                              className="primary-button"
-                              disabled={
-                                isAdded || addingSkillName === skill.name
-                              }
-                              onClick={() => handleAddRecommendedSkill(skill)}
-                            >
-                              {addingSkillName === skill.name ? (
-                                "Adding..."
-                              ) : isAdded ? (
-                                <>
-                                  <CheckCircle2 size={14} /> Added
-                                </>
-                              ) : (
-                                <>
-                                  <Target size={14} /> Add Goal
-                                </>
-                              )}
-                            </button>
-                          </div>
-                        </article>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {/* RECOMMENDED GROUPS & ASSIGNMENTS */}
-              <div className="ai-grid-2">
-                <div className="dash-card">
-                  <div className="section-kicker">STUDY CIRCLES</div>
-                  <h4 style={{ margin: "6px 0 12px" }}>
-                    Recommended Learning Groups
-                  </h4>
-                  {recommendations.recommendedGroups.length === 0 ? (
-                    <p style={{ fontSize: 13, color: "var(--muted)" }}>
-                      You&apos;ve explored all active learning groups!
-                    </p>
-                  ) : (
-                    <div
-                      style={{
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: 10,
-                      }}
-                    >
-                      {recommendations.recommendedGroups.map((group) => (
-                        <div className="ai-milestone-item" key={group.groupId}>
-                          <div className="ai-milestone-item-head">
-                            <strong>{group.name}</strong>
-                            <span className="ai-score-badge">
-                              {group.relevanceScore}%
-                            </span>
-                          </div>
-                          <p>{group.reason}</p>
-                          <div
-                            style={{
-                              display: "flex",
-                              justifyContent: "space-between",
-                              alignItems: "center",
-                              marginTop: 4,
-                            }}
-                          >
-                            <small style={{ color: "var(--muted)" }}>
-                              {group.memberCount} members
-                            </small>
-                            <button
-                              type="button"
-                              className="secondary-button"
-                              style={{ padding: "6px 12px", fontSize: 12 }}
-                              disabled={
-                                joinedGroupIds[group.groupId] ||
-                                joiningGroupId === group.groupId
-                              }
-                              onClick={() => handleJoinGroup(group.groupId)}
-                            >
-                              {joinedGroupIds[group.groupId]
-                                ? "Requested"
-                                : joiningGroupId === group.groupId
-                                  ? "Sending..."
-                                  : "Join Group"}
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div className="dash-card">
-                  <div className="section-kicker">HANDS-ON PRACTICE</div>
-                  <h4 style={{ margin: "6px 0 12px" }}>
-                    Recommended Assignments
-                  </h4>
-                  {recommendations.recommendedAssignments.length === 0 ? (
-                    <p style={{ fontSize: 13, color: "var(--muted)" }}>
-                      No pending community assignments matching your track right
-                      now.
-                    </p>
-                  ) : (
-                    <div
-                      style={{
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: 10,
-                      }}
-                    >
-                      {recommendations.recommendedAssignments.map((a) => (
-                        <div className="ai-milestone-item" key={a.assignmentId}>
-                          <div className="ai-milestone-item-head">
-                            <strong>{a.title}</strong>
-                            <span className="ai-pill">{a.skillName}</span>
-                          </div>
-                          <p>{a.reason}</p>
-                          <div className="ai-milestone-meta">
-                            <span>By {a.creatorName}</span>
-                            {a.deadline && (
-                              <span>
-                                · Due{" "}
-                                {new Date(a.deadline).toLocaleDateString(
-                                  "en-IN"
-                                )}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </>
-          ) : null}
-        </section>
-      )}
-
-      {/* =========================================
-          3. LEARNING ROADMAP GENERATOR
-      ========================================= */}
-      {section === "roadmap" && (
-        <section className="ai-hub">
-          <div className="ai-section-head">
-            <div>
-              <h3>AI Learning Roadmap Generator</h3>
-              <p>
-                Generate a customized phase-by-phase plan with deliverables,
-                peer session topics, and saveable milestones.
-              </p>
-            </div>
-          </div>
-
-          {roadmapError && (
-            <div className="login-alert" role="alert">
-              <AlertCircle size={16} />
-              <span>{roadmapError}</span>
-            </div>
-          )}
-
-          {roadmapSavedMsg && (
-            <div className="ai-peer-tip" role="status">
-              <CheckCircle2 size={16} color="#16a34a" />
-              <span>{roadmapSavedMsg}</span>
-            </div>
-          )}
-
-          <div className="ai-roadmap-layout">
-            {/* GENERATOR FORM */}
-            <form
-              className="dash-card ai-roadmap-form"
-              onSubmit={(e) => handleGenerateRoadmap(e)}
-            >
-              <div className="section-kicker">CUSTOMIZE PATH</div>
-              <h4 style={{ fontSize: 16, marginBottom: 4 }}>
-                What do you want to master?
-              </h4>
-
-              <div className="ai-quick-skills">
-                {Array.from(
-                  new Set([
-                    ...learnSkills.map((s) => s.skill?.name).filter(Boolean),
-                    ...SUGGESTED_ROADMAP_SKILLS,
-                  ])
-                )
-                  .slice(0, 8)
-                  .map((skillLabel) => (
-                    <button
-                      type="button"
-                      key={skillLabel}
-                      className="ai-quick-skill-chip"
-                      onClick={() =>
-                        setRoadmapForm((prev) => ({
-                          ...prev,
-                          skillName: skillLabel,
-                        }))
-                      }
-                    >
-                      {skillLabel}
-                    </button>
-                  ))}
-              </div>
-
-              <label>
-                Target Skill
-                <input
-                  required
-                  minLength={2}
-                  maxLength={80}
-                  value={roadmapForm.skillName}
-                  onChange={(e) =>
-                    setRoadmapForm({ ...roadmapForm, skillName: e.target.value })
-                  }
-                  placeholder="e.g. React, Python, System Design"
-                />
-              </label>
-
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-                <label>
-                  Current Level
-                  <select
-                    value={roadmapForm.currentLevel}
-                    onChange={(e) =>
-                      setRoadmapForm({
-                        ...roadmapForm,
-                        currentLevel: e.target.value,
-                      })
-                    }
-                  >
-                    <option value="BEGINNER">Beginner</option>
-                    <option value="INTERMEDIATE">Intermediate</option>
-                    <option value="ADVANCED">Advanced</option>
-                  </select>
-                </label>
-
-                <label>
-                  Target Level
-                  <select
-                    value={roadmapForm.targetLevel}
-                    onChange={(e) =>
-                      setRoadmapForm({
-                        ...roadmapForm,
-                        targetLevel: e.target.value,
-                      })
-                    }
-                  >
-                    <option value="BEGINNER">Beginner</option>
-                    <option value="INTERMEDIATE">Intermediate</option>
-                    <option value="ADVANCED">Advanced</option>
-                  </select>
-                </label>
-              </div>
-
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-                <label>
-                  Hours / Week
-                  <input
-                    type="number"
-                    min={1}
-                    max={40}
-                    value={roadmapForm.weeklyHours}
-                    onChange={(e) =>
-                      setRoadmapForm({
-                        ...roadmapForm,
-                        weeklyHours: e.target.value,
-                      })
-                    }
-                  />
-                </label>
-
-                <label>
-                  Target Weeks
-                  <input
-                    type="number"
-                    min={1}
-                    max={24}
-                    value={roadmapForm.targetWeeks}
-                    onChange={(e) =>
-                      setRoadmapForm({
-                        ...roadmapForm,
-                        targetWeeks: e.target.value,
-                      })
-                    }
-                  />
-                </label>
-              </div>
-
-              <label>
-                Learning Goal (optional)
-                <textarea
-                  rows={2}
-                  maxLength={300}
-                  value={roadmapForm.goal}
-                  onChange={(e) =>
-                    setRoadmapForm({ ...roadmapForm, goal: e.target.value })
-                  }
-                  placeholder="e.g. Build a full-stack portfolio project"
-                />
-              </label>
-
-              <button
-                type="submit"
-                className="primary-button"
-                disabled={generatingRoadmap}
-                style={{ width: "100%", justifyContent: "center" }}
-              >
-                {generatingRoadmap ? (
-                  <>
-                    <Loader2 size={16} className="login-spinner" />
-                    Generating Roadmap...
-                  </>
-                ) : (
-                  <>
-                    <Wand2 size={16} />
-                    Generate AI Roadmap
-                  </>
-                )}
-              </button>
-            </form>
-
-            {/* GENERATED ROADMAP OUTPUT */}
-            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-              {generatedRoadmap ? (
-                <div className="dash-card" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-                  <div className="ai-section-head">
-                    <div>
-                      <span className="section-kicker">
-                        GENERATED ROADMAP · {generatedRoadmap.estimatedWeeks} WEEKS ·{" "}
-                        {generatedRoadmap.totalHours} HRS
-                      </span>
-                      <h3>{generatedRoadmap.skillName} Mastery Path</h3>
-                      <p>{generatedRoadmap.summary}</p>
-                    </div>
-
-                    <button
-                      type="button"
-                      className="primary-button"
-                      onClick={handleSaveRoadmap}
-                      disabled={savingRoadmap}
-                    >
-                      {savingRoadmap ? (
-                        <>
-                          <Loader2 size={15} className="login-spinner" />
-                          Saving...
-                        </>
-                      ) : (
-                        <>
-                          <Award size={15} />
-                          Save to Tracker
-                        </>
-                      )}
-                    </button>
-                  </div>
-
-                  {generatedRoadmap.missingPrerequisites?.length > 0 && (
-                    <div className="ai-peer-tip">
-                      <Layers size={15} />
-                      <span>
-                        Suggested prerequisites to brush up on:{" "}
-                        <strong>
-                          {generatedRoadmap.missingPrerequisites.join(", ")}
-                        </strong>
-                      </span>
-                    </div>
-                  )}
-
-                  {generatedRoadmap.phases.map((phase) => (
-                    <div className="ai-phase-card" key={phase.phaseNumber}>
-                      <div className="ai-phase-header">
-                        <div>
-                          <span className="ai-phase-num">
-                            Phase {phase.phaseNumber} · {phase.durationWeeks}{" "}
-                            week{phase.durationWeeks === 1 ? "" : "s"}
-                          </span>
-                          <h4>{phase.title}</h4>
-                          <p className="ai-phase-focus">{phase.focus}</p>
-                        </div>
-                      </div>
-
-                      <div className="ai-milestone-list">
-                        {phase.milestones.map((m, idx) => (
-                          <div className="ai-milestone-item" key={idx}>
-                            <div className="ai-milestone-item-head">
-                              <strong>{m.title}</strong>
-                              <span className="ai-pill">
-                                <Clock3 size={11} /> ~{m.estimatedHours}h
-                              </span>
-                            </div>
-                            <p>{m.description}</p>
-                            <div className="ai-milestone-meta">
-                              <span>
-                                <strong>Deliverable:</strong> {m.deliverable}
-                              </span>
-                              <span>
-                                · <strong>Swap Topic:</strong> {m.sessionTopic}
-                              </span>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-
-                      <div className="ai-peer-tip">
-                        <Users size={15} />
-                        <span>{phase.peerSwapTip}</span>
-                      </div>
-                    </div>
-                  ))}
-
-                  {generatedRoadmap.matchingMentors?.length > 0 && (
-                    <div>
-                      <h4 style={{ fontSize: 14, marginBottom: 8 }}>
-                        SkillSwap Mentors for {generatedRoadmap.skillName}
-                      </h4>
-                      <div className="ai-grid-2">
-                        {generatedRoadmap.matchingMentors.map((mentor) => (
-                          <div
-                            className="ai-milestone-item"
-                            key={mentor.userId}
-                          >
-                            <div className="ai-milestone-item-head">
-                              <strong>{mentor.name}</strong>
-                              {mentor.verified && (
-                                <span className="ai-pill verified">
-                                  Verified
-                                </span>
-                              )}
-                            </div>
-                            <p>
-                              Teaches {mentor.skillName}
-                              {mentor.proficiency
-                                ? ` (${mentor.proficiency.toLowerCase()})`
-                                : ""}
-                            </p>
-                            <div>
-                              <button
-                                type="button"
-                                className="secondary-button"
-                                style={{ padding: "5px 10px", fontSize: 12 }}
-                                onClick={() =>
-                                  onInspectPeer && onInspectPeer(mentor.userId)
-                                }
-                              >
-                                View Mentor
-                              </button>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="dash-card dash-empty-box">
-                  <MapIcon size={30} />
-                  <h4>Generate a personalized roadmap</h4>
-                  <p>
-                    Choose any skill on the left and click &ldquo;Generate AI Roadmap&rdquo;
-                    to create a milestone plan tailored to your level.
-                  </p>
-                </div>
-              )}
-
-              {/* SAVED ROADMAPS PROGRESS TRACKER */}
-              <div className="dash-card">
-                <div className="section-kicker">MY ACTIVE TRACKER</div>
-                <h4 style={{ margin: "6px 0 12px" }}>
-                  Saved Roadmaps &amp; Milestones
-                </h4>
-
-                {progressLoading ? (
-                  <p style={{ fontSize: 13, color: "var(--muted)" }}>
-                    Loading saved roadmaps...
-                  </p>
-                ) : savedProgressList.length === 0 ? (
-                  <p style={{ fontSize: 13, color: "var(--muted)" }}>
-                    No saved roadmaps yet. Generate one above and click
-                    &ldquo;Save to Tracker&rdquo; to track milestones here.
-                  </p>
-                ) : (
-                  <div
-                    style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: 14,
-                    }}
-                  >
-                    {savedProgressList.map((progress) => (
-                      <div
-                        className="ai-progress-card"
-                        key={progress.progressId}
-                      >
+                    {recommendations.recommendedSkills.map((skill) => (
+                      <article className="ai-match-card" key={skill.name}>
                         <div className="ai-match-top">
-                          <div>
-                            <h4>{progress.skill?.name}</h4>
-                            <small style={{ color: "var(--muted)" }}>
-                              {progress.learningGoal}
-                            </small>
-                          </div>
-                          <span className="ai-score-badge">
-                            {progress.progressPercentage}% Complete
-                          </span>
+                          <div><span className="ai-pill">{skill.category}</span><h4>{skill.name}</h4></div>
+                          <span className="ai-score-badge">{skill.confidenceScore}% Fit</span>
                         </div>
-
-                        <div className="ai-progress-bar-track">
-                          <div
-                            className="ai-progress-bar-fill"
-                            style={{
-                              width: `${progress.progressPercentage}%`,
-                            }}
-                          />
+                        <p>{skill.reason}</p>
+                        <div className="ai-badge-row">
+                          <span className="ai-pill"><Users size={12} /> {skill.availableMentorsCount} mentors</span>
+                          <span className="ai-pill"><BookOpen size={12} /> {skill.learnersCount} learners</span>
                         </div>
-
-                        {progress.milestones?.length > 0 && (
-                          <div
-                            style={{
-                              display: "flex",
-                              flexDirection: "column",
-                              gap: 8,
-                            }}
-                          >
-                            {progress.milestones.map((m) => {
-                              const done = m.status === "COMPLETED";
-                              return (
-                                <button
-                                  type="button"
-                                  key={m.milestoneId}
-                                  className={`ai-tracker-milestone-btn ${
-                                    done ? "completed" : ""
-                                  }`}
-                                  disabled={
-                                    togglingMilestoneId === m.milestoneId
-                                  }
-                                  onClick={() =>
-                                    handleToggleMilestone(m.milestoneId)
-                                  }
-                                >
-                                  {togglingMilestoneId === m.milestoneId ? (
-                                    <Loader2
-                                      size={16}
-                                      className="login-spinner"
-                                    />
-                                  ) : done ? (
-                                    <CheckCircle2 size={16} color="#16a34a" />
-                                  ) : (
-                                    <Circle size={16} color="var(--muted)" />
-                                  )}
-                                  <div>
-                                    <strong style={{ fontSize: 13 }}>
-                                      {m.title}
-                                    </strong>
-                                    {m.description && (
-                                      <p
-                                        style={{
-                                          fontSize: 12,
-                                          color: "var(--muted)",
-                                          marginTop: 2,
-                                        }}
-                                      >
-                                        {m.description}
-                                      </p>
-                                    )}
-                                  </div>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
+                        <div className="ai-card-actions">
+                          <button className="secondary-button" onClick={() => jumpToRoadmapForSkill(skill.name)}><MapIcon size={14} /> Build Roadmap</button>
+                          <button className="primary-button" disabled={addedSkills[skill.name] || addingSkillName === skill.name} onClick={() => handleAddRecommendedSkill(skill)}>
+                            {addingSkillName === skill.name ? "Adding..." : addedSkills[skill.name] ? "Added" : <><Target size={14} /> Add Goal</>}
+                          </button>
+                        </div>
+                      </article>
                     ))}
                   </div>
                 )}
               </div>
+
+              <div className="ai-grid-2">
+                <article className="ai-panel-card">
+                  <span className="ai-eyebrow">STUDY CIRCLES</span>
+                  <h4>Recommended Learning Groups</h4>
+                  {(recommendations.recommendedGroups || []).length ? (
+                    <div className="ai-stack">
+                      {recommendations.recommendedGroups.map((group) => (
+                        <div className="ai-milestone-item" key={group.groupId}>
+                          <div className="ai-match-top"><strong>{group.name}</strong><span className="ai-score-badge">{group.relevanceScore}%</span></div>
+                          <p>{group.reason}</p>
+                          <div className="ai-inline-between">
+                            <small>{group.memberCount} members</small>
+                            <button className="secondary-button ai-small-button" disabled={joinedGroupIds[group.groupId] || joiningGroupId === group.groupId} onClick={() => handleJoinGroup(group.groupId)}>
+                              {joinedGroupIds[group.groupId] ? "Requested" : joiningGroupId === group.groupId ? "Sending..." : "Join Group"}
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : <p>No recommended learning groups right now.</p>}
+                </article>
+
+                <article className="ai-panel-card">
+                  <span className="ai-eyebrow">HANDS-ON PRACTICE</span>
+                  <h4>Recommended Assignments</h4>
+                  {(recommendations.recommendedAssignments || []).length ? (
+                    <div className="ai-stack">
+                      {recommendations.recommendedAssignments.map((assignment) => (
+                        <div className="ai-milestone-item" key={assignment.assignmentId}>
+                          <div className="ai-match-top"><strong>{assignment.title}</strong><span className="ai-pill">{assignment.skillName}</span></div>
+                          <p>{assignment.reason}</p>
+                          <small>By {assignment.creatorName}{assignment.deadline ? ` · Due ${new Date(assignment.deadline).toLocaleDateString("en-IN")}` : ""}</small>
+                        </div>
+                      ))}
+                    </div>
+                  ) : <p>No pending community assignments matching your track right now.</p>}
+                </article>
+              </div>
+            </>
+          ) : (
+            <div className="ai-empty-state"><p>No recommendations are available right now.</p></div>
+          )}
+        </section>
+      )}
+
+      {section === "roadmap" && (
+        <section className="ai-hub">
+          <div className="ai-section-head">
+            <div>
+              <span className="ai-eyebrow">PLAN · PRACTICE · PROGRESS</span>
+              <h3>AI Learning Roadmap</h3>
+              <p>Create a personalized learning path and track each milestone.</p>
+            </div>
+          </div>
+
+          {roadmapError && <div className="login-alert"><AlertCircle size={16} />{roadmapError}</div>}
+          {roadmapSavedMsg && <div className="ai-success-message"><CheckCircle2 size={16} />{roadmapSavedMsg}</div>}
+
+          <div className="ai-roadmap-layout">
+            <form className="ai-roadmap-form" onSubmit={(event) => handleGenerateRoadmap(event)}>
+              <span className="ai-eyebrow">CUSTOMIZE YOUR PATH</span>
+              <h4>What do you want to master?</h4>
+
+              <div className="ai-quick-skills">
+                {[...new Set([...learnSkills.map((item) => item.skill?.name).filter(Boolean), ...SUGGESTED_SKILLS])].slice(0, 8).map((name) => (
+                  <button type="button" className="ai-quick-skill-chip" key={name} onClick={() => setRoadmapForm((prev) => ({ ...prev, skillName: name }))}>{name}</button>
+                ))}
+              </div>
+
+              <label>Target Skill
+                <input required minLength={2} maxLength={80} value={roadmapForm.skillName} onChange={(event) => setRoadmapForm((prev) => ({ ...prev, skillName: event.target.value }))} placeholder="e.g. React, Python, System Design" />
+              </label>
+
+              <div className="ai-form-two-col">
+                <label>Current Level
+                  <select value={roadmapForm.currentLevel} onChange={(event) => setRoadmapForm((prev) => ({ ...prev, currentLevel: event.target.value }))}>
+                    <option value="BEGINNER">Beginner</option><option value="INTERMEDIATE">Intermediate</option><option value="ADVANCED">Advanced</option>
+                  </select>
+                </label>
+                <label>Target Level
+                  <select value={roadmapForm.targetLevel} onChange={(event) => setRoadmapForm((prev) => ({ ...prev, targetLevel: event.target.value }))}>
+                    <option value="BEGINNER">Beginner</option><option value="INTERMEDIATE">Intermediate</option><option value="ADVANCED">Advanced</option>
+                  </select>
+                </label>
+              </div>
+
+              <div className="ai-form-two-col">
+                <label>Hours / Week
+                  <input type="number" min="1" max="40" required value={roadmapForm.weeklyHours} onChange={(event) => setRoadmapForm((prev) => ({ ...prev, weeklyHours: event.target.value }))} />
+                </label>
+                <label>Target Weeks
+                  <input type="number" min="1" max="24" required value={roadmapForm.targetWeeks} onChange={(event) => setRoadmapForm((prev) => ({ ...prev, targetWeeks: event.target.value }))} />
+                </label>
+              </div>
+
+              <label>Learning Goal (optional)
+                <textarea rows={3} maxLength={300} value={roadmapForm.goal} onChange={(event) => setRoadmapForm((prev) => ({ ...prev, goal: event.target.value }))} placeholder="e.g. Build a full-stack portfolio project" />
+              </label>
+
+              <button type="submit" className="primary-button ai-generate-button" disabled={generatingRoadmap}>
+                {generatingRoadmap ? <><Loader2 className="login-spinner" size={16} /> Generating...</> : <><Wand2 size={16} /> Generate AI Roadmap</>}
+              </button>
+            </form>
+
+            <div className="ai-roadmap-results">
+              {generatedRoadmap ? (
+                <article className="ai-panel-card">
+                  <div className="ai-section-head">
+                    <div>
+                      <span className="ai-eyebrow">GENERATED ROADMAP · {generatedRoadmap.estimatedWeeks} WEEKS · {generatedRoadmap.totalHours} HRS</span>
+                      <h3>{generatedRoadmap.skillName} Mastery Path</h3>
+                      <p>{generatedRoadmap.summary}</p>
+                    </div>
+                    <button className="primary-button" onClick={handleSaveRoadmap} disabled={savingRoadmap}>
+                      {savingRoadmap ? "Saving..." : <><Award size={15} /> Save Roadmap</>}
+                    </button>
+                  </div>
+
+                  {generatedRoadmap.missingPrerequisites?.length > 0 && (
+                    <div className="ai-peer-tip"><Layers size={15} />Suggested prerequisites: <strong>{generatedRoadmap.missingPrerequisites.join(", ")}</strong></div>
+                  )}
+
+                  {(generatedRoadmap.phases || []).map((phase) => (
+                    <div className="ai-phase-card" key={phase.phaseNumber}>
+                      <span className="ai-eyebrow">PHASE {phase.phaseNumber} · {phase.durationWeeks} WEEKS</span>
+                      <h4>{phase.title}</h4>
+                      <p>{phase.focus}</p>
+                      <div className="ai-stack">
+                        {(phase.milestones || []).map((milestone, index) => (
+                          <div className="ai-milestone-item" key={index}>
+                            <div className="ai-match-top"><strong>{milestone.title}</strong><span className="ai-pill"><Clock3 size={11} /> ~{milestone.estimatedHours}h</span></div>
+                            <p>{milestone.description}</p>
+                            <small><strong>Deliverable:</strong> {milestone.deliverable}</small>
+                            <small><strong>Peer swap topic:</strong> {milestone.sessionTopic}</small>
+                          </div>
+                        ))}
+                      </div>
+                      {phase.peerSwapTip && <div className="ai-peer-tip"><Users size={15} />{phase.peerSwapTip}</div>}
+                    </div>
+                  ))}
+
+                  {(generatedRoadmap.matchingMentors || []).length > 0 && (
+                    <div>
+                      <h4>SkillSwap Mentors</h4>
+                      <div className="ai-grid-2">
+                        {generatedRoadmap.matchingMentors.map((mentor) => (
+                          <div className="ai-milestone-item" key={mentor.userId}>
+                            <strong>{mentor.name}</strong>
+                            <p>Teaches {mentor.skillName}{mentor.proficiency ? ` (${mentor.proficiency.toLowerCase()})` : ""}</p>
+                            {mentor.verified && <span className="ai-pill verified">Verified</span>}
+                            <button className="secondary-button ai-small-button" onClick={() => onInspectPeer?.(mentor.userId)}>View Mentor</button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </article>
+              ) : (
+                <div className="ai-empty-state ai-roadmap-placeholder">
+                  <MapIcon size={34} />
+                  <h4>Your personalized roadmap will appear here</h4>
+                  <p>Choose a skill, set your target level, and generate your learning plan.</p>
+                </div>
+              )}
+
+              <article className="ai-panel-card">
+                <span className="ai-eyebrow">YOUR LEARNING TRACKER</span>
+                <h4>Saved Roadmaps & Milestones</h4>
+                {progressLoading ? <div className="ai-loading"><Loader2 className="login-spinner" /> Loading progress...</div> : savedProgressList.length === 0 ? (
+                  <p>No saved roadmaps yet. Generate one and save it to start tracking.</p>
+                ) : (
+                  <div className="ai-stack">
+                    {savedProgressList.map((progress) => (
+                      <div className="ai-progress-card" key={progress.progressId}>
+                        <div className="ai-match-top">
+                          <div><h4>{progress.skill?.name}</h4><small>{progress.learningGoal}</small></div>
+                          <span className="ai-score-badge">{progress.progressPercentage}%</span>
+                        </div>
+                        <div className="ai-progress-bar-track"><div className="ai-progress-bar-fill" style={{ width: `${Math.min(100, Math.max(0, Number(progress.progressPercentage) || 0))}%` }} /></div>
+                        {(progress.milestones || []).map((milestone) => {
+                          const done = milestone.status === "COMPLETED";
+                          return (
+                            <button
+                              type="button"
+                              className={`ai-tracker-milestone-btn ${done ? "completed" : ""}`}
+                              key={milestone.milestoneId}
+                              disabled={togglingMilestoneId === milestone.milestoneId}
+                              onClick={() => handleToggleMilestone(milestone.milestoneId)}
+                            >
+                              {togglingMilestoneId === milestone.milestoneId ? <Loader2 size={16} className="login-spinner" /> : done ? <CheckCircle2 size={16} /> : <Circle size={16} />}
+                              <span><strong>{milestone.title}</strong>{milestone.description && <small>{milestone.description}</small>}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </article>
             </div>
           </div>
         </section>
       )}
 
-      {/* =========================================
-          4. SMART SESSION RECOMMENDATIONS
-      ========================================= */}
       {section === "sessions" && (
         <section className="ai-hub">
           <div className="ai-section-head">
             <div>
+              <span className="ai-eyebrow">LEARN TOGETHER</span>
               <h3>Smart Session Recommendations</h3>
-              <p>
-                Conflict-free session times paired with your active learning
-                milestones and accepted peers.
-              </p>
+              <p>Suggested peer sessions based on compatibility and availability.</p>
             </div>
-            <button
-              type="button"
-              className="secondary-button"
-              onClick={loadSessionRecs}
-              disabled={sessionRecsLoading}
-            >
-              <RefreshCw
-                size={14}
-                className={sessionRecsLoading ? "login-spinner" : ""}
-              />
-              Refresh Slots
+            <button className="secondary-button" onClick={loadSessionRecs} disabled={sessionRecsLoading}>
+              <RefreshCw size={14} className={sessionRecsLoading ? "login-spinner" : ""} /> Refresh Slots
             </button>
           </div>
 
-          {sessionRecsError && (
-            <div className="login-alert" role="alert">
-              <AlertCircle size={16} />
-              <span>{sessionRecsError}</span>
-            </div>
-          )}
-
-          {sessionRecsLoading ? (
-            <div className="dash-card dash-loading-card">
-              <Loader2 size={22} className="login-spinner" />
-              <span>
-                Checking mutual availability &amp; conflict-free windows...
-              </span>
-            </div>
-          ) : sessionRecs ? (
+          {sessionRecsError && <div className="login-alert"><AlertCircle size={16} />{sessionRecsError}</div>}
+          {sessionRecsLoading ? <div className="ai-loading"><Loader2 className="login-spinner" /> Checking mutual availability...</div> : sessionRecs ? (
             <>
-              <div className="ai-peer-tip">
-                <CalendarClock size={16} />
-                <span>{sessionRecs.summary}</span>
-              </div>
-
-              {sessionRecs.recommendations.length === 0 ? (
-                <div className="dash-card dash-empty-box">
-                  <h4>No session recommendations yet</h4>
-                  <p>
-                    Connect with peers and add weekly availability slots to get
-                    smart session times.
-                  </p>
-                </div>
+              {sessionRecs.summary && <div className="ai-peer-tip"><CalendarClock size={16} />{sessionRecs.summary}</div>}
+              {sessionItems.length === 0 ? (
+                <div className="ai-empty-state"><CalendarClock size={30} /><h4>No session recommendations yet</h4><p>Connect with peers and add weekly availability to receive suggested sessions.</p></div>
               ) : (
                 <div className="ai-grid-2">
-                  {sessionRecs.recommendations.map((rec) => (
+                  {sessionItems.map((rec) => (
                     <article className="ai-match-card" key={rec.id}>
                       <div className="ai-match-top">
-                        <div>
-                          <span className="ai-pill mutual">
-                            {rec.focusSkill}
-                          </span>
-                          <h4 style={{ marginTop: 8 }}>{rec.title}</h4>
-                        </div>
-                        <span className="ai-score-badge">
-                          {rec.fitScore}% Fit
-                        </span>
+                        <div><span className="ai-pill mutual">{rec.focusSkill}</span><h4>{rec.title}</h4></div>
+                        <span className="ai-score-badge">{rec.fitScore}% Fit</span>
                       </div>
-
-                      <p style={{ fontSize: 13, color: "var(--muted)" }}>
-                        {rec.description}
-                      </p>
-
+                      <p>{rec.description}</p>
                       <div className="ai-badge-row">
-                        <span className="ai-pill">
-                          <Users size={12} /> With {rec.partner.name}
-                        </span>
-                        <span className="ai-pill">
-                          {rec.suggestedMode === "ONLINE"
-                            ? "Online"
-                            : "In-person"}
-                        </span>
-                        {rec.recommendedSlot && (
-                          <span className="ai-pill verified">
-                            <CalendarCheck size={12} />{" "}
-                            {formatSlotDateTime(
-                              rec.recommendedSlot.scheduledAt
-                            )}{" "}
-                            ({rec.recommendedSlot.durationMinutes}m)
-                          </span>
-                        )}
+                        <span className="ai-pill"><Users size={12} /> {rec.partner?.name || "SkillSwap Peer"}</span>
+                        <span className="ai-pill">{rec.suggestedMode === "ONLINE" ? "Online" : "In-person"}</span>
+                        {rec.recommendedSlot && <span className="ai-pill verified"><CalendarCheck size={12} />{formatDate(rec.recommendedSlot.scheduledAt)} · {rec.recommendedSlot.durationMinutes}m</span>}
                       </div>
-
-                      <ul className="ai-reasons-list">
-                        {rec.reasons.map((reason, idx) => (
-                          <li key={idx}>
-                            <CheckCircle2 size={14} />
-                            <span>{reason}</span>
-                          </li>
-                        ))}
-                      </ul>
-
+                      {(rec.reasons || []).length > 0 && <ul className="ai-reasons-list">{rec.reasons.map((reason, index) => <li key={index}><CheckCircle2 size={14} />{reason}</li>)}</ul>}
                       <div className="ai-card-actions">
                         {rec.requiresConnection ? (
-                          <button
-                            type="button"
-                            className="primary-button"
-                            disabled={
-                              sentIds[rec.partner.userId] ||
-                              connectingIds[rec.partner.userId]
-                            }
-                            onClick={() => handleConnect(rec.partner.userId)}
-                          >
-                            {sentIds[rec.partner.userId]
-                              ? "Connection Sent"
-                              : "Connect First"}
+                          <button className="primary-button" disabled={!rec.partner?.userId || sentIds[rec.partner?.userId] || connectingIds[rec.partner?.userId]} onClick={() => handleConnect(rec.partner?.userId)}>
+                            {connectingIds[rec.partner?.userId] ? "Sending..." : sentIds[rec.partner?.userId] ? "Request Sent" : "Connect First"}
                           </button>
+                        ) : rec.canScheduleNow ? (
+                          <button className="primary-button" disabled={!onQuickScheduleSession} onClick={() => onQuickScheduleSession?.(rec)}><CalendarCheck size={14} /> One-Click Schedule</button>
                         ) : (
-                          <button
-                            type="button"
-                            className="primary-button"
-                            onClick={() =>
-                              onQuickScheduleSession &&
-                              onQuickScheduleSession(rec)
-                            }
-                          >
-                            <CalendarCheck size={14} />
-                            One-Click Schedule
-                          </button>
+                          <button className="secondary-button" disabled><CalendarClock size={14} /> Suggested Slot Only</button>
                         )}
                       </div>
                     </article>
@@ -1535,7 +1020,7 @@ export default function AICoachTab({
                 </div>
               )}
             </>
-          ) : null}
+          ) : <div className="ai-empty-state"><p>Session recommendations are unavailable right now.</p></div>}
         </section>
       )}
     </div>
