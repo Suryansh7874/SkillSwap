@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import MessagesTab from "../components/dashboard/MessagesTab";
 import SessionsTab from "../components/dashboard/SessionsTab";
+import AICoachTab from "../components/dashboard/AICoachTab";
 import {
   getIncomingRequests,
   getOutgoingRequests,
@@ -26,6 +27,7 @@ import {
   Sparkles,
   UserCircle2,
   Users,
+  Wand2,
   X,
    MessageCircle,
 } from "lucide-react";
@@ -39,6 +41,12 @@ import SkillOverviewTab from "../components/dashboard/SkillOverviewTab";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import {
+  getMyNotifications,
+  getUnreadNotificationCount,
+  markAllNotificationsAsRead,
+  markNotificationAsRead,
+} from "../services/notificationService";
+import {
   addMySkill,
   deleteMySkill,
   discoverSkills,
@@ -51,6 +59,7 @@ import "./Dashboard.css";
 
 const TABS = [
   { id: "overview", label: "My Skills", icon: LayoutGrid },
+  { id: "ai-coach", label: "AI Coach", icon: Wand2 },
   { id: "discover", label: "Discover", icon: Compass },
   { id: "connections", label: "Connections", icon: Users },
   { id: "wallet", label: "SkillCoin Wallet", icon: Coins },
@@ -306,9 +315,40 @@ const ConnectionsTab = ({
 
 
 
+const formatNotificationTime = (isoDate) => {
+  if (!isoDate) return "";
+  const diffMs = Date.now() - new Date(isoDate).getTime();
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 1) return "Just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days === 1) return "Yesterday";
+  if (days < 7) return `${days}d ago`;
+  return new Date(isoDate).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+  });
+};
+
+const getNotificationTargetTab = (type) => {
+  if (!type) return null;
+  if (type.startsWith("CONNECTION_")) return "connections";
+  if (type.startsWith("SESSION_")) return "sessions";
+  if (type === "NEW_MESSAGE") return "messages";
+  if (type === "VERIFICATION_REVIEWED") return "profile";
+  if (type.startsWith("GROUP_JOIN_") || type.startsWith("ASSIGNMENT_")) {
+    return "ai-coach";
+  }
+  return null;
+};
+
 /* =========================================
    MAIN DASHBOARD
 ========================================= */
+
+
 
 const Dashboard = () => {
   const { isDark, toggleTheme } = useTheme();
@@ -316,6 +356,8 @@ const Dashboard = () => {
   const navigate = useNavigate();
 
   const [activeTab, setActiveTab] = useState("overview");
+  const [aiInitialSection, setAiInitialSection] = useState("matches");
+  const [sessionDraft, setSessionDraft] = useState(null);
   const [skills, setSkills] = useState([]);
   const [skillsLoading, setSkillsLoading] = useState(true);
   const [quickMatches, setQuickMatches] = useState([]);
@@ -330,56 +372,89 @@ const [processingConnectionId, setProcessingConnectionId] = useState(null);
   const [actionError, setActionError] = useState("");
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
 
-const [notifications, setNotifications] = useState([
-  {
-    id: 1,
-    type: "connection",
-    title: "New learning opportunity!",
-    message: "Explore students who share your learning interests.",
-    time: "Just now",
-    read: false,
-  },
-  {
-    id: 2,
-    type: "learning",
-    title: "Complete your learning profile",
-    message: "Add more skills to discover better matches.",
-    time: "2 hours ago",
-    read: false,
-  },
-  {
-    id: 3,
-    type: "system",
-    title: "Welcome to SkillSwap!",
-    message: "Start teaching and learning with your community.",
-    time: "Yesterday",
-    read: true,
-  },
-]);
+  const loadNotifications = useCallback(async () => {
+    setNotificationsLoading(true);
+    try {
+      const [listRes, count] = await Promise.all([
+        getMyNotifications({ page: 1, limit: 20 }),
+        getUnreadNotificationCount(),
+      ]);
+      setNotifications(listRes.notifications || []);
+      setUnreadCount(count);
+    } catch (err) {
+      console.error("Failed to load notifications:", err);
+    } finally {
+      setNotificationsLoading(false);
+    }
+  }, []);
 
-const unreadCount = notifications.filter(
-  (notification) => !notification.read
-).length;
+  useEffect(() => {
+    let cancelled = false;
 
-const markNotificationRead = (id) => {
-  setNotifications((prev) =>
-    prev.map((notification) =>
-      notification.id === id
-        ? { ...notification, read: true }
-        : notification
-    )
-  );
-};
+    async function fetchInitialNotifications() {
+      try {
+        const [listRes, count] = await Promise.all([
+          getMyNotifications({ page: 1, limit: 20 }),
+          getUnreadNotificationCount(),
+        ]);
+        if (!cancelled) {
+          setNotifications(listRes.notifications || []);
+          setUnreadCount(count);
+        }
+      } catch (err) {
+        console.error("Failed to load notifications:", err);
+      }
+    }
 
-const markAllNotificationsRead = () => {
-  setNotifications((prev) =>
-    prev.map((notification) => ({
-      ...notification,
-      read: true,
-    }))
-  );
-};
+    fetchInitialNotifications();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleNotificationClick = async (notification) => {
+    if (!notification.isRead) {
+      setNotifications((prev) =>
+        prev.map((item) =>
+          item.notificationId === notification.notificationId
+            ? { ...item, isRead: true }
+            : item
+        )
+      );
+      setUnreadCount((prev) => Math.max(0, prev - 1));
+
+      try {
+        await markNotificationAsRead(notification.notificationId);
+      } catch (err) {
+        console.error("Failed to mark notification as read:", err);
+      }
+    }
+
+    const targetTab = getNotificationTargetTab(notification.type);
+    if (targetTab) {
+      setActiveTab(targetTab);
+      setNotificationsOpen(false);
+    }
+  };
+
+  const handleMarkAllNotificationsRead = async () => {
+    const previousUnread = unreadCount;
+    setNotifications((prev) => prev.map((item) => ({ ...item, isRead: true })));
+    setUnreadCount(0);
+
+    try {
+      await markAllNotificationsAsRead();
+    } catch (err) {
+      console.error("Failed to mark all notifications as read:", err);
+      setUnreadCount(previousUnread);
+      loadNotifications();
+    }
+  };
   /* LOAD DASHBOARD DATA */
 
   useEffect(() => {
@@ -622,7 +697,13 @@ useEffect(() => {
           <button
   type="button"
   className="dash-notification-btn"
-  onClick={() => setNotificationsOpen((prev) => !prev)}
+  onClick={() => {
+    const next = !notificationsOpen;
+    setNotificationsOpen(next);
+    if (next) {
+      loadNotifications();
+    }
+  }}
   aria-label="Notifications"
   aria-expanded={notificationsOpen}
 >
@@ -641,7 +722,7 @@ useEffect(() => {
         <h3>Notifications</h3>
         <span>
           {unreadCount > 0
-            ? `${unreadCount} unread notifications`
+            ? `${unreadCount} unread notification${unreadCount === 1 ? "" : "s"}`
             : "You're all caught up!"}
         </span>
       </div>
@@ -659,7 +740,7 @@ useEffect(() => {
       <button
         type="button"
         className="dash-mark-all-read"
-        onClick={markAllNotificationsRead}
+        onClick={handleMarkAllNotificationsRead}
       >
         <CheckCheck size={14} />
         Mark all as read
@@ -667,7 +748,13 @@ useEffect(() => {
     )}
 
     <div className="dash-notification-list">
-      {notifications.length === 0 ? (
+      {notificationsLoading && notifications.length === 0 ? (
+        <div className="dash-notification-empty">
+          <Bell size={25} />
+          <h4>Loading notifications...</h4>
+          <p>Fetching your latest community updates.</p>
+        </div>
+      ) : notifications.length === 0 ? (
         <div className="dash-notification-empty">
           <Bell size={25} />
           <h4>No notifications yet</h4>
@@ -677,16 +764,20 @@ useEffect(() => {
         notifications.map((notification) => (
           <button
             type="button"
-            key={notification.id}
+            key={notification.notificationId}
             className={`dash-notification-item ${
-              notification.read ? "read" : "unread"
+              notification.isRead ? "read" : "unread"
             }`}
-            onClick={() => markNotificationRead(notification.id)}
+            onClick={() => handleNotificationClick(notification)}
           >
             <span className="dash-notification-icon">
-              {notification.type === "connection" ? (
+              {notification.type?.startsWith("CONNECTION_") ? (
                 <Users size={17} />
-              ) : notification.type === "learning" ? (
+              ) : notification.type?.startsWith("SESSION_") ? (
+                <CalendarDays size={17} />
+              ) : notification.type === "NEW_MESSAGE" ? (
+                <MessageCircle size={17} />
+              ) : notification.type === "VERIFICATION_REVIEWED" ? (
                 <Sparkles size={17} />
               ) : (
                 <Inbox size={17} />
@@ -696,10 +787,10 @@ useEffect(() => {
             <span className="dash-notification-content">
               <strong>{notification.title}</strong>
               <span>{notification.message}</span>
-              <small>{notification.time}</small>
+              <small>{formatNotificationTime(notification.createdAt)}</small>
             </span>
 
-            {!notification.read && (
+            {!notification.isRead && (
               <span className="dash-notification-dot" />
             )}
           </button>
@@ -782,7 +873,8 @@ useEffect(() => {
 
         {/* WELCOME BANNER */}
 
-        <div className="dash-hero">
+       {activeTab === "overview" && (
+  <div className="dash-hero">
 
           <div className="dash-hero-copy">
 
@@ -843,9 +935,10 @@ useEffect(() => {
               <small>peer listings</small>
             </div>
 
-          </div>
+                  </div>
         </div>
-
+       )}
+       
         {/* GLOBAL ERROR */}
 
         {actionError && (
@@ -872,19 +965,45 @@ useEffect(() => {
               setActiveTab("discover")
             }
             onInspectPeer={setSelectedPeerId}
+            onOpenAICoach={(aiSection) => {
+              setAiInitialSection(aiSection || "matches");
+              setActiveTab("ai-coach");
+            }}
+          />
+        )}
+        {activeTab === "ai-coach" && (
+          <AICoachTab
+            skills={skills}
+            section={aiInitialSection}
+            onSectionChange={setAiInitialSection}
+            onInspectPeer={setSelectedPeerId}
+            onNavigateTab={(tabId) => setActiveTab(tabId)}
+            onAddLearningSkill={handleAddSkill}
+            onConnectionsChanged={loadConnections}
+            onQuickScheduleSession={(rec) => {
+              setSessionDraft(rec);
+              setActiveTab("sessions");
+            }}
           />
         )}
        {activeTab === "sessions" && (
   <SessionsTab
+    key={sessionDraft?.id || "sessions-default"}
     currentUser={user}
     connections={connections}
     loading={connectionsLoading}
+    sessionDraft={sessionDraft}
+    onClearSessionDraft={() => setSessionDraft(null)}
   />
 )}
 
         {activeTab === "discover" && (
           <DiscoverTab
             onInspectPeer={setSelectedPeerId}
+            connections={connections}
+            incomingRequests={incomingRequests}
+            outgoingRequests={outgoingRequests}
+            onConnectionsChanged={loadConnections}
           />
         )}
 

@@ -27,6 +27,7 @@ const verification_routes_1 = __importDefault(require("./routes/verification.rou
 const matching_routes_1 = __importDefault(require("./routes/matching.routes"));
 const group_routes_1 = __importDefault(require("./routes/group.routes"));
 const notification_routes_1 = __importDefault(require("./routes/notification.routes"));
+const ai_routes_1 = __importDefault(require("./routes/ai.routes"));
 dotenv_1.default.config();
 const app = (0, express_1.default)();
 const httpServer = http_1.default.createServer(app);
@@ -48,6 +49,7 @@ app.use("/api/matching", matching_routes_1.default);
 app.use("/api/verifications", verification_routes_1.default);
 app.use("/api/groups", group_routes_1.default);
 app.use("/api/notifications", notification_routes_1.default);
+app.use("/api/ai", ai_routes_1.default);
 app.get("/", (req, res) => {
     res.status(200).json({
         success: true,

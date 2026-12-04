@@ -23,6 +23,7 @@ import verificationRoutes from "./routes/verification.routes";
 import matchingRoutes from "./routes/matching.routes";
 import groupRoutes from "./routes/group.routes";
 import notificationRoutes from "./routes/notification.routes";
+import aiRoutes from "./routes/ai.routes";
 
 dotenv.config();
 
@@ -47,6 +48,7 @@ app.use("/api/matching", matchingRoutes);
 app.use("/api/verifications", verificationRoutes);
 app.use("/api/groups", groupRoutes);
 app.use("/api/notifications", notificationRoutes);
+app.use("/api/ai", aiRoutes);
 
 app.get("/", (req, res) => {
   res.status(200).json({

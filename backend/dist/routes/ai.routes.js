@@ -1,0 +1,15 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const auth_middleware_1 = require("../middleware/auth.middleware");
+const ai_controller_1 = require("../controllers/ai.controller");
+const router = (0, express_1.Router)();
+router.use(auth_middleware_1.authenticateUser);
+router.get("/status", ai_controller_1.getAIStatus);
+router.get("/smart-matches", ai_controller_1.getSmartMatches);
+router.get("/recommendations", ai_controller_1.getPersonalizedRecommendations);
+router.post("/roadmap/generate", ai_controller_1.generateRoadmap);
+router.post("/roadmap/save", ai_controller_1.saveRoadmap);
+router.patch("/roadmap/milestones/:milestoneId/toggle", ai_controller_1.toggleRoadmapMilestone);
+router.get("/session-recommendations", ai_controller_1.getSmartSessionRecommendations);
+exports.default = router;
