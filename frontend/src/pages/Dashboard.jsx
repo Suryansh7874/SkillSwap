@@ -988,7 +988,6 @@ useEffect(() => {
         )}
        {activeTab === "sessions" && (
   <SessionsTab
-    key={sessionDraft?.id || "sessions-default"}
     currentUser={user}
     connections={connections}
     loading={connectionsLoading}
