@@ -150,6 +150,13 @@ async function checkConflict(
 }
 
 // Create a learning session
+function isSameUtcDay(date1: Date, date2: Date) {
+  return (
+    date1.getUTCFullYear() === date2.getUTCFullYear() &&
+    date1.getUTCMonth() === date2.getUTCMonth() &&
+    date1.getUTCDate() === date2.getUTCDate()
+  );
+}
 export async function createSessionService(
   organizerId: string,
   data: CreateSessionInput
@@ -180,11 +187,17 @@ export async function createSessionService(
   if (!connection) {
     throw new Error("You can only invite an accepted connection");
   }
+// Skip weekly availability for same-day instant sessions.
+// Future sessions must follow the student's availability.
+const isInstantSession = isSameUtcDay(start, now);
 
+if (!isInstantSession) {
   await checkAvailability(organizerId, start, end);
+}
 
-  await checkConflict(organizerId, start, end);
-  await checkConflict(data.receiverId, start, end);
+// Always prevent overlapping sessions.
+await checkConflict(organizerId, start, end);
+await checkConflict(data.receiverId, start, end);
 
   const session = await prisma.learningSession.create({
     data: {
@@ -318,9 +331,13 @@ export async function respondToInvitationService(
   if (response === "ACCEPTED") {
     const start = participant.session.scheduledAt;
     const end = getSessionEnd(start, participant.session.durationMinutes);
+const isInstantSession = isSameUtcDay(start, new Date());
 
-    await checkAvailability(userId, start, end);
-    await checkConflict(userId, start, end, sessionId);
+if (!isInstantSession) {
+  await checkAvailability(userId, start, end);
+}
+
+await checkConflict(userId, start, end, sessionId);
   }
 
   const updatedParticipant = await prisma.sessionParticipant.update({
