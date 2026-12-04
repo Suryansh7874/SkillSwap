@@ -46,6 +46,7 @@ export async function createSession(req: Request, res: Response) {
   }
 
   try {
+    
     const data = await createSessionService(req.user!.userId, parsed.data);
 
     return res.status(201).json({
