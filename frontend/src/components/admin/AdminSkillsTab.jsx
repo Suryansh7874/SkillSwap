@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Search,
   BookOpen,
@@ -30,37 +30,48 @@ const AdminSkillsTab = () => {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-
-  const fetchSkills = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError("");
-
-      const response = await discoverSkills({
-        search,
-        category,
-        skillType,
-        proficiency,
-        page,
-        limit: PAGE_SIZE,
-      });
-
-      setSkills(response.skills || []);
-      setTotal(response.total || 0);
-      setTotalPages(response.totalPages || 1);
-    } catch (err) {
-      setError(
-        err.response?.data?.message ||
-          "Unable to load the community skill directory."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [search, category, skillType, proficiency, page]);
+  const [refreshTick, setRefreshTick] = useState(0);
 
   useEffect(() => {
-    fetchSkills();
-  }, [fetchSkills]);
+    let active = true;
+
+    async function loadSkills() {
+      try {
+        setLoading(true);
+        setError("");
+
+        const response = await discoverSkills({
+          search,
+          category,
+          skillType,
+          proficiency,
+          page,
+          limit: PAGE_SIZE,
+        });
+
+        if (!active) return;
+        setSkills(response.skills || []);
+        setTotal(response.total || 0);
+        setTotalPages(response.totalPages || 1);
+      } catch (err) {
+        if (!active) return;
+        setError(
+          err.response?.data?.message ||
+            "Unable to load the community skill directory."
+        );
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    loadSkills();
+
+    return () => {
+      active = false;
+    };
+  }, [search, category, skillType, proficiency, page, refreshTick]);
+
+  const fetchSkills = () => setRefreshTick((prev) => prev + 1);
 
   const updateFilter = (setter, value) => {
     setter(value);
