@@ -4,6 +4,9 @@ import { Link, useNavigate } from "react-router-dom";
 import MessagesTab from "../components/dashboard/MessagesTab";
 import SessionsTab from "../components/dashboard/SessionsTab";
 import AICoachTab from "../components/dashboard/AICoachTab";
+import LearningGroupsTab from "../components/dashboard/LearningGroupsTab";
+import SkillVerificationTab from "../components/dashboard/SkillVerificationTab";
+import LearningProgressTab from "../components/dashboard/LearningProgressTab";
 import {
   getIncomingRequests,
   getOutgoingRequests,
@@ -18,7 +21,6 @@ import {
   Check,
   CheckCheck,
   CheckCircle2,
-  Coins,
   Compass,
   Inbox,
   LayoutGrid,
@@ -26,6 +28,9 @@ import {
   Send,
   Sparkles,
   UserCircle2,
+    ShieldCheck,
+  ClipboardList,
+  ChartNoAxesCombined,
   Users,
   Wand2,
   X,
@@ -34,12 +39,12 @@ import {
 import { CalendarDays } from "lucide-react";
 import Atmosphere from "../components/Atmosphere";
 import DiscoverTab from "../components/dashboard/DiscoverTab";
-import SkillCoinWallet from "../components/dashboard/SkillCoinWallet";
 import PeerProfileModal from "../components/dashboard/PeerProfileModal";
 import ProfileTab from "../components/dashboard/ProfileTab";
 import SkillOverviewTab from "../components/dashboard/SkillOverviewTab";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
+import AssignmentsTab from "../components/dashboard/AssignmentsTab";
 import {
   getMyNotifications,
   getUnreadNotificationCount,
@@ -62,10 +67,13 @@ const TABS = [
   { id: "ai-coach", label: "AI Coach", icon: Wand2 },
   { id: "discover", label: "Discover", icon: Compass },
   { id: "connections", label: "Connections", icon: Users },
-  { id: "wallet", label: "SkillCoin Wallet", icon: Coins },
   { id: "profile", label: "Profile", icon: UserCircle2 },
   { id: "messages", label: "Messages", icon: MessageCircle },
   { id: "sessions", label: "Sessions", icon: CalendarDays },
+  { id: "verification", label: "Skill Verification", icon: ShieldCheck },
+{ id: "groups", label: "Learning Groups", icon: Users },
+{ id: "assignments", label: "Assignments", icon: ClipboardList },
+{ id: "progress", label: "Learning Progress", icon: ChartNoAxesCombined },
 ];
 
 /* =========================================
@@ -1019,11 +1027,7 @@ useEffect(() => {
     onRemove={handleRemoveConnection}
   />
 )}
-        {activeTab === "wallet" && (
-  <SkillCoinWallet
-    onExplore={() => setActiveTab("discover")}
-  />
-)}{activeTab === "messages" && (
+        {activeTab === "messages" && (
   <MessagesTab
     currentUser={user}
     connections={connections}
@@ -1041,6 +1045,11 @@ useEffect(() => {
             }}
           />
         )}
+        {activeTab === "verification" && <SkillVerificationTab />}
+
+{activeTab === "groups" && <LearningGroupsTab />}
+{activeTab === "assignments" && <AssignmentsTab />}
+{activeTab === "progress" && <LearningProgressTab />}
 
       </section>
 
